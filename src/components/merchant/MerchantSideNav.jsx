@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { apiFetch } from '../../utils/api'
+import { isModuleEnabled } from '../../utils/merchantModules'
 
 export const MERCHANT_NAV = [
-  { label: 'Home', to: '/dashboard', icon: 'home', end: true },
-  { label: 'Calendar', to: '/calendar', icon: 'calendar' },
-  { label: 'Bookings', to: '/bookings', icon: 'bookings' },
-  { label: 'Discount', to: '/discount', icon: 'discount' },
-  { label: 'Messages', to: '/messages', icon: 'messages' },
-  { label: 'Customers', to: '/customers', icon: 'customers' },
-  { label: 'Analytics', to: '/analytics', icon: 'analytics' },
-  { label: 'Booking Portals', to: '/bookingportals', icon: 'portals' },
-  { label: 'Configuration', to: '/configuration', icon: 'configuration' },
-  { label: 'Payment Gateway', to: '/payment-gateways', icon: 'paymentGateway' },
-  { label: 'Billing', to: '/billing', icon: 'billing' },
-  { label: 'Advanced', to: '/advance', icon: 'advanced' },
+  { label: 'Home', to: '/dashboard', icon: 'home', end: true, featureKey: 'dashboard' },
+  { label: 'Calendar', to: '/calendar', icon: 'calendar', featureKey: 'calendar' },
+  { label: 'Bookings', to: '/bookings', icon: 'bookings', featureKey: 'bookings' },
+  { label: 'Discount', to: '/discount', icon: 'discount', featureKey: 'discount' },
+  { label: 'Messages', to: '/messages', icon: 'messages', featureKey: 'messages' },
+  { label: 'Customers', to: '/customers', icon: 'customers', featureKey: 'customers' },
+  { label: 'Analytics', to: '/analytics', icon: 'analytics', featureKey: 'analytics' },
+  { label: 'Booking Portals', to: '/bookingportals', icon: 'portals', featureKey: 'portals' },
+  { label: 'Configuration', to: '/configuration', icon: 'configuration', featureKey: 'configuration' },
+  { label: 'Payment Gateway', to: '/payment-gateways', icon: 'paymentGateway', featureKey: 'payment_gateway' },
+  { label: 'Billing', to: '/billing', icon: 'billing', featureKey: 'billing' },
+  { label: 'Advanced', to: '/advance', icon: 'advanced', featureKey: 'advanced' },
 ]
 
 function SideMenuIcon({ type }) {
@@ -161,6 +162,7 @@ const navLinkClass = ({ isActive }) =>
 function MerchantSideNav() {
   const location = useLocation()
   const [guide, setGuide] = useState(null)
+  const [features, setFeatures] = useState(null)
 
   const loadGuide = useCallback(() => {
     apiFetch('/v1/getting-started')
@@ -168,9 +170,19 @@ function MerchantSideNav() {
       .catch(() => setGuide(null))
   }, [])
 
+  const loadModules = useCallback(() => {
+    apiFetch('/v1/subscription')
+      .then((data) => setFeatures(Array.isArray(data?.features) ? data.features : []))
+      .catch(() => setFeatures([]))
+  }, [])
+
   useEffect(() => {
     loadGuide()
   }, [loadGuide, location.pathname, location.search])
+
+  useEffect(() => {
+    loadModules()
+  }, [loadModules, location.pathname])
 
   useEffect(() => {
     function onGuideUpdate(event) {
@@ -180,16 +192,36 @@ function MerchantSideNav() {
         loadGuide()
       }
     }
+    function onModulesUpdate(event) {
+      if (Array.isArray(event?.detail)) {
+        setFeatures(event.detail)
+      } else {
+        loadModules()
+      }
+    }
     function onFocus() {
       loadGuide()
+      loadModules()
     }
     window.addEventListener('hofros-getting-started', onGuideUpdate)
+    window.addEventListener('hofros-modules', onModulesUpdate)
     window.addEventListener('focus', onFocus)
     return () => {
       window.removeEventListener('hofros-getting-started', onGuideUpdate)
+      window.removeEventListener('hofros-modules', onModulesUpdate)
       window.removeEventListener('focus', onFocus)
     }
-  }, [loadGuide])
+  }, [loadGuide, loadModules])
+
+  const visibleNav = useMemo(() => {
+    if (!Array.isArray(features)) return MERCHANT_NAV
+    return MERCHANT_NAV.filter((item) => isModuleEnabled(features, item.featureKey))
+  }, [features])
+
+  const lockedNav = useMemo(() => {
+    if (!Array.isArray(features)) return []
+    return MERCHANT_NAV.filter((item) => !isModuleEnabled(features, item.featureKey))
+  }, [features])
 
   const showChecklist = Boolean(guide?.dismissed) && !guide?.completed
   const steps = Array.isArray(guide?.steps) ? guide.steps : []
@@ -198,7 +230,7 @@ function MerchantSideNav() {
   return (
     <aside className="flex h-full min-h-0 flex-col border-r border-[#e0e0e0] bg-[#f8f9fa]">
       <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
-        {MERCHANT_NAV.map((item) => (
+        {visibleNav.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} className={navLinkClass}>
             <span className="inline-flex h-5 w-5 items-center justify-center shrink-0">
               <SideMenuIcon type={item.icon} />
@@ -206,6 +238,36 @@ function MerchantSideNav() {
             <span>{item.label}</span>
           </NavLink>
         ))}
+
+        {lockedNav.length > 0 ? (
+          <div className="mt-3 space-y-0.5 border-t border-[#e0e0e0] pt-3">
+            <p className="px-3 pb-1 text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
+              Available to activate
+            </p>
+            {lockedNav.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  `flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                    isActive
+                      ? 'bg-white font-semibold text-[#0f3f73] ring-1 ring-blue-100'
+                      : 'font-medium text-slate-400 hover:bg-white/80 hover:text-slate-700'
+                  }`
+                }
+              >
+                <span className="inline-flex h-5 w-5 items-center justify-center shrink-0 opacity-70">
+                  <SideMenuIcon type={item.icon} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                <span className="rounded-full bg-[#E8F0FE] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#2B5AED]">
+                  Locked
+                </span>
+              </NavLink>
+            ))}
+          </div>
+        ) : null}
       </nav>
 
       <div className="shrink-0 border-t border-[#e0e0e0] bg-[#f8f9fa] p-2">

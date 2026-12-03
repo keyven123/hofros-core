@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import ModuleDeactivateBar from '../components/billing/ModuleDeactivateBar'
 import {
   Bar,
   CartesianGrid,
@@ -164,6 +165,7 @@ export default function AnalyticsPage() {
 
   return (
     <div className="flex min-h-full w-full min-w-0 flex-col gap-4 p-4">
+      <ModuleDeactivateBar featureKey="analytics" />
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-black tracking-tight text-[#0f3f73]">Analytics</h1>
         <div className="flex flex-wrap items-center gap-2">

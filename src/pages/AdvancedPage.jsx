@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
+import ModuleDeactivateBar from '../components/billing/ModuleDeactivateBar'
 import { apiFetch } from '../utils/api'
 import { getApiToken, updateMerchantSession } from '../utils/auth'
 
@@ -298,6 +299,7 @@ function AdvancedPage() {
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col bg-[#f6f9ff] p-4">
+      <ModuleDeactivateBar featureKey="advanced" />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-[#0f3f73]">Advanced</h1>

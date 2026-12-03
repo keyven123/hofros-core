@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import FreeTrialBanner from '../components/billing/FreeTrialBanner'
+import ConfirmModal from '../components/common/ConfirmModal'
 import { apiFetch } from '../utils/api'
 
 function money(amount, currency = 'PHP') {
@@ -22,6 +23,7 @@ function formatDate(value) {
 
 const TABS = [
   { id: 'billing', label: 'Billing' },
+  { id: 'modules', label: 'Modules' },
   { id: 'history', label: 'Payment history' },
 ]
 
@@ -34,15 +36,32 @@ function formatDateTime(value) {
 
 function BillingPage() {
   const navigate = useNavigate()
-  const [tab, setTab] = useState('billing')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialTab = searchParams.get('tab') === 'modules' ? 'modules' : searchParams.get('tab') === 'history' ? 'history' : 'billing'
+  const [tab, setTab] = useState(initialTab)
   const [invoice, setInvoice] = useState(null)
+  const [features, setFeatures] = useState([])
   const [payments, setPayments] = useState([])
   const [paymentsLoaded, setPaymentsLoaded] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [busyKey, setBusyKey] = useState('')
+  const [confirmAction, setConfirmAction] = useState(null)
 
   function apply(data) {
     setInvoice(data?.invoice ?? data)
+    if (Array.isArray(data?.features)) {
+      setFeatures(data.features)
+      window.dispatchEvent(new CustomEvent('hofros-modules', { detail: data.features }))
+    }
+  }
+
+  function selectTab(nextTab) {
+    setTab(nextTab)
+    const next = new URLSearchParams(searchParams)
+    if (nextTab === 'billing') next.delete('tab')
+    else next.set('tab', nextTab)
+    setSearchParams(next, { replace: true })
   }
 
   useEffect(() => {
@@ -77,6 +96,33 @@ function BillingPage() {
     }
   }, [tab, paymentsLoaded])
 
+  async function toggleModule(feature, enabled) {
+    setBusyKey(feature.key)
+    setError('')
+    setNotice('')
+    try {
+      const data = await apiFetch('/v1/subscription/features/toggle', {
+        method: 'POST',
+        body: JSON.stringify({
+          feature_key: feature.key,
+          enabled,
+        }),
+      })
+      apply(data)
+      setConfirmAction(null)
+      setNotice(
+        enabled
+          ? `${feature.name} is now active. ${Number(feature.monthlyPrice) > 0 ? `${money(feature.monthlyPrice, feature.currency)} / month will be added to your next invoice.` : 'No extra module charge.'}`
+          : `${feature.name} was turned off. It will not be charged on future invoices.`,
+      )
+    } catch (requestError) {
+      setError(requestError?.message || 'Could not update the module.')
+      setConfirmAction(null)
+    } finally {
+      setBusyKey('')
+    }
+  }
+
   function pay() {
     navigate('/billing/checkout')
   }
@@ -88,6 +134,11 @@ function BillingPage() {
   const suspended = invoice?.accountStatus === 'suspended'
   const onTrial = Boolean(invoice?.trial?.active)
   const estimate = invoice?.postTrialEstimate
+
+  const sortedFeatures = useMemo(
+    () => [...features].sort((left, right) => Number(right.enabled) - Number(left.enabled) || String(left.name).localeCompare(String(right.name))),
+    [features],
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#f6f9ff] p-4">
@@ -139,7 +190,7 @@ function BillingPage() {
             type="button"
             role="tab"
             aria-selected={tab === item.id}
-            onClick={() => setTab(item.id)}
+            onClick={() => selectTab(item.id)}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === item.id ? 'bg-white text-[#0f3f73] shadow-sm ring-1 ring-slate-200' : 'text-slate-600'}`}
           >
             {item.label}
@@ -172,6 +223,95 @@ function BillingPage() {
                 <span className="text-right font-semibold text-slate-800">{money(payment.amount, payment.currency)}</span>
               </div>
             ))}
+          </div>
+        </section>
+      ) : null}
+
+      {tab === 'modules' ? (
+        <section className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="shrink-0 border-b border-slate-100 px-4 py-3">
+            <h2 className="text-sm font-black text-[#0f3f73]">Activate modules</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Core modules from registration stay available. Optional modules can be activated here and are billed monthly when turned on.
+            </p>
+          </div>
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+            {sortedFeatures.length === 0 ? (
+              <p className="px-1 py-6 text-sm text-slate-500">Loading modules…</p>
+            ) : null}
+            {sortedFeatures.map((feature) => {
+              const enabled = Boolean(feature.enabled)
+              const busy = busyKey === feature.key
+              return (
+                <article
+                  key={feature.key}
+                  className={`rounded-xl border px-4 py-3 ${
+                    enabled ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-black text-[#0f3f73]">{feature.name}</h3>
+                        {feature.includedOnRegistration ? (
+                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700">
+                            Included on signup
+                          </span>
+                        ) : null}
+                        {feature.required ? (
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                            Required
+                          </span>
+                        ) : null}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                            enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {enabled ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm text-slate-600">{feature.description}</p>
+                      <p className="mt-2 text-xs text-slate-500">
+                        {Number(feature.monthlyPrice) > 0
+                          ? `Activating adds ${money(feature.monthlyPrice, feature.currency)} / month to your next invoice.`
+                          : 'No extra monthly charge for this module.'}
+                        {onTrial ? ' Free during your trial.' : ''}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-2">
+                      <p className="text-sm font-black text-[#0f3f73]">
+                        {money(feature.monthlyPrice, feature.currency)}
+                        <span className="text-xs font-semibold text-slate-500"> / mo</span>
+                      </p>
+                      {feature.canDisable === false && enabled ? (
+                        <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-500">
+                          Always on
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setConfirmAction({
+                              feature,
+                              enabled: !enabled,
+                            })
+                          }
+                          className={`rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-60 ${
+                            enabled
+                              ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                              : 'bg-[#2B5AED] text-white hover:brightness-105'
+                          }`}
+                        >
+                          {busy ? 'Updating…' : enabled ? 'Deactivate' : 'Activate'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
           </div>
         </section>
       ) : null}
@@ -257,6 +397,13 @@ function BillingPage() {
             <p className="mt-1 text-lg font-black text-[#0f3f73]">
               {formatDate(onTrial ? invoice?.trial?.endsOn : invoice?.dueOn)}
             </p>
+            <button
+              type="button"
+              onClick={() => selectTab('modules')}
+              className="mt-4 w-full rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-[#0f3f73] hover:bg-blue-100"
+            >
+              Manage module activation
+            </button>
             {onTrial ? (
               <div className="mt-4 rounded-2xl border border-amber-200 bg-white px-4 py-4">
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700">Trial countdown</p>
@@ -288,7 +435,7 @@ function BillingPage() {
                   />
                 </div>
                 <p className="mt-3 text-xs leading-5 text-slate-500">
-                  No payment is required during the free trial. You can keep exploring rooms, bookings, and modules.
+                  No payment is required during the free trial. Activate only the modules you need.
                 </p>
               </div>
             ) : (
@@ -332,8 +479,74 @@ function BillingPage() {
         </aside>
       </div>
       ) : null}
+
+      <ConfirmModal
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction?.enabled
+            ? `Activate ${confirmAction.feature.name}?`
+            : `Deactivate ${confirmAction?.feature?.name || 'module'}?`
+        }
+        description={
+          confirmAction?.enabled
+            ? 'Confirm to unlock this module for your merchant account.'
+            : 'This change takes effect on your next billing cycle.'
+        }
+        details={
+          confirmAction ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-semibold text-[#0f3f73]">Module</span>
+                <span className="font-bold text-slate-800">{confirmAction.feature.name}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-semibold text-[#0f3f73]">Monthly cost</span>
+                <span className="font-black text-slate-900">
+                  {money(confirmAction.feature.monthlyPrice, confirmAction.feature.currency)}
+                </span>
+              </div>
+              {confirmAction.enabled ? (
+                <p className="pt-1 text-xs leading-5 text-slate-500">
+                  {Number(confirmAction.feature.monthlyPrice) > 0
+                    ? onTrial
+                      ? 'Free during your trial. After the trial, this amount is added to your next invoice.'
+                      : 'This amount will be included on your next Hofros invoice while the module stays active.'
+                    : 'There is no extra monthly charge for this module.'}
+                </p>
+              ) : (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-950">
+                  <p className="font-bold uppercase tracking-[0.14em] text-amber-800">Next billing impact</p>
+                  <p className="mt-1">
+                    Starting with your next bill, this module will no longer be charged
+                    {Number(confirmAction.feature.monthlyPrice) > 0
+                      ? ` (${money(confirmAction.feature.monthlyPrice, confirmAction.feature.currency)} / month removed)`
+                      : ''}
+                    . It will also move back to Locked in the sidebar.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : null
+        }
+        confirmLabel={
+          confirmAction?.enabled
+            ? `Activate ${confirmAction.feature.name}`
+            : 'Proceed'
+        }
+        cancelLabel="Cancel"
+        tone={confirmAction?.enabled ? 'primary' : 'danger'}
+        busy={Boolean(confirmAction && busyKey === confirmAction.feature.key)}
+        onClose={() => {
+          if (!busyKey) setConfirmAction(null)
+        }}
+        onConfirm={() => {
+          if (!confirmAction) return
+          void toggleModule(confirmAction.feature, confirmAction.enabled)
+        }}
+      />
     </div>
   )
 }
 
 export default BillingPage
+

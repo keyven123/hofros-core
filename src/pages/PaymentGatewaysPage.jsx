@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import ModuleDeactivateBar from '../components/billing/ModuleDeactivateBar'
 import { apiFetch } from '../utils/api'
 
 const PROVIDER_META = {
@@ -444,6 +445,7 @@ function PaymentGatewaysPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+      <ModuleDeactivateBar featureKey="payment_gateway" />
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-black text-[#0f3f73]">Payment Gateway</h1>

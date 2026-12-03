@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import ModuleDeactivateBar from '../components/billing/ModuleDeactivateBar'
 import { apiFetch } from '../utils/api'
 
 const AVATAR_TONES = [
@@ -123,6 +124,7 @@ function MessagesPage() {
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col bg-[#f6f9ff] p-4">
+      <ModuleDeactivateBar featureKey="messages" />
       <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div className="min-w-0">

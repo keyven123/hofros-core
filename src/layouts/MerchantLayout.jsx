@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import LogoMark from '../components/common/LogoMark'
 import MerchantSideNav from '../components/merchant/MerchantSideNav'
+import ModuleUnlockPage from '../pages/ModuleUnlockPage'
 import { apiFetch } from '../utils/api'
 import { clearMerchantSession, getMerchantSession } from '../utils/auth'
+import { featureKeyForPath, findFeature, isModuleEnabled } from '../utils/merchantModules'
 
 const TOP_BAR_H = 'h-14'
 const BORDER = 'border-[#e0e0e0]'
@@ -14,21 +16,52 @@ function MerchantLayout() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [session, setSession] = useState(() => getMerchantSession())
   const [gettingStarted, setGettingStarted] = useState(null)
+  const [moduleFeatures, setModuleFeatures] = useState(null)
+  const [trialActive, setTrialActive] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     apiFetch('/v1/subscription')
       .then((data) => {
+        if (cancelled) return
         const status = data?.invoice?.accountStatus
-        if (!cancelled && status === 'suspended' && location.pathname !== '/billing') {
+        if (status === 'suspended' && location.pathname !== '/billing') {
           navigate('/billing', { replace: true })
+          return
         }
+        const features = Array.isArray(data?.features) ? data.features : []
+        setModuleFeatures(features)
+        setTrialActive(Boolean(data?.invoice?.trial?.active))
+        window.dispatchEvent(new CustomEvent('hofros-modules', { detail: features }))
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setModuleFeatures([])
+      })
     return () => {
       cancelled = true
     }
   }, [location.pathname, navigate])
+
+  useEffect(() => {
+    function onModulesUpdate(event) {
+      if (Array.isArray(event?.detail)) {
+        setModuleFeatures(event.detail)
+      }
+    }
+    window.addEventListener('hofros-modules', onModulesUpdate)
+    return () => window.removeEventListener('hofros-modules', onModulesUpdate)
+  }, [])
+
+  const routeFeatureKey = featureKeyForPath(location.pathname)
+  const modulesLoading = Boolean(routeFeatureKey && routeFeatureKey !== 'billing' && moduleFeatures === null)
+
+  const lockedFeature = useMemo(() => {
+    if (!Array.isArray(moduleFeatures)) return null
+    if (!routeFeatureKey || isModuleEnabled(moduleFeatures, routeFeatureKey)) return null
+    const feature = findFeature(moduleFeatures, routeFeatureKey)
+    if (!feature) return null
+    return { ...feature, onTrial: trialActive }
+  }, [moduleFeatures, routeFeatureKey, trialActive])
 
   useEffect(() => {
     let cancelled = false
@@ -239,7 +272,21 @@ function MerchantLayout() {
         </div>
 
         <main className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-y-auto overflow-x-hidden bg-[#f6f9ff] lg:col-start-2 lg:row-start-2">
-          <Outlet />
+          {modulesLoading ? (
+            <div className="flex h-full items-center justify-center p-6">
+              <p className="text-sm text-slate-500">Checking module access…</p>
+            </div>
+          ) : lockedFeature ? (
+            <ModuleUnlockPage
+              feature={lockedFeature}
+              onActivated={(features) => {
+                setModuleFeatures(features)
+                window.dispatchEvent(new CustomEvent('hofros-modules', { detail: features }))
+              }}
+            />
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
     </section>

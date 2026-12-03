@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import ModuleDeactivateBar from '../components/billing/ModuleDeactivateBar'
 import PromotionsPanel from '../components/discounts/PromotionsPanel'
 import { apiFetch } from '../utils/api'
 import { normalizeUnitDiscountFromApi } from '../utils/apiNormalize'
@@ -386,6 +387,7 @@ function DiscountPage() {
   return (
     <div className="flex min-h-full w-full min-w-0 flex-col bg-[#f6f9ff] p-4">
       <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4">
+        <ModuleDeactivateBar featureKey="discount" />
         <div>
           <h1 className="text-2xl font-black text-[#0f3f73]">Discounts</h1>
           <p className="text-sm text-slate-500">Manage promo codes, per-unit discounts, and promotional offers.</p>

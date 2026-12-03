@@ -47,6 +47,11 @@ function AdminSubscriptionsPage() {
   const [trialSaved, setTrialSaved] = useState({ days: '30' })
   const [editingTrial, setEditingTrial] = useState(false)
   const [savingTrial, setSavingTrial] = useState(false)
+  const [registrationKeys, setRegistrationKeys] = useState([])
+  const [registrationSaved, setRegistrationSaved] = useState([])
+  const [requiredRegistrationKeys, setRequiredRegistrationKeys] = useState(['billing'])
+  const [editingRegistration, setEditingRegistration] = useState(false)
+  const [savingRegistration, setSavingRegistration] = useState(false)
 
   function applyPayload(data) {
     setFeatures(data.features ?? [])
@@ -66,6 +71,17 @@ function AdminSubscriptionsPage() {
     setTrialForm(nextTrial)
     setTrialSaved(nextTrial)
     setEditingTrial(false)
+    const nextRegistration = Array.isArray(data.registrationModules?.keys)
+      ? [...data.registrationModules.keys]
+      : []
+    setRegistrationKeys(nextRegistration)
+    setRegistrationSaved(nextRegistration)
+    setRequiredRegistrationKeys(
+      Array.isArray(data.registrationModules?.requiredKeys) && data.registrationModules.requiredKeys.length
+        ? [...data.registrationModules.requiredKeys]
+        : ['billing'],
+    )
+    setEditingRegistration(false)
   }
 
   useEffect(() => {
@@ -110,6 +126,7 @@ function AdminSubscriptionsPage() {
     setEditingFeatureKey(null)
     setEditingBilling(false)
     setEditingTrial(false)
+    setEditingRegistration(false)
     setPlanForm(EMPTY_BASELINE)
     setCreating(true)
     setError('')
@@ -120,6 +137,7 @@ function AdminSubscriptionsPage() {
     setEditingFeatureKey(null)
     setEditingBilling(false)
     setEditingTrial(false)
+    setEditingRegistration(false)
     setEditingId(plan.id)
     setPlanForm({
       pricePerRoom: String(plan.pricePerRoom ?? ''),
@@ -159,6 +177,7 @@ function AdminSubscriptionsPage() {
     closePlanForm()
     setEditingBilling(false)
     setEditingTrial(false)
+    setEditingRegistration(false)
     setEditingFeatureKey(feature.key)
     setFeaturePrice(String(feature.monthlyPrice ?? 0))
     setError('')
@@ -233,6 +252,34 @@ function AdminSubscriptionsPage() {
       setError(requestError?.message || 'Could not save free trial settings.')
     } finally {
       setSavingTrial(false)
+    }
+  }
+
+  function toggleRegistrationKey(key) {
+    if (requiredRegistrationKeys.includes(key)) return
+    setRegistrationKeys((current) =>
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+    )
+  }
+
+  async function saveRegistrationModules(event) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    setSavingRegistration(true)
+    try {
+      const data = await adminFetch('/v1/admin/subscriptions/registration-modules', {
+        method: 'PUT',
+        body: JSON.stringify({
+          module_keys: registrationKeys,
+        }),
+      })
+      applyPayload(data)
+      setNotice('Modules activated on registration were updated.')
+    } catch (requestError) {
+      setError(requestError?.message || 'Could not save registration modules.')
+    } finally {
+      setSavingRegistration(false)
     }
   }
 
@@ -519,6 +566,95 @@ function AdminSubscriptionsPage() {
       </AdminPanel>
 
       <AdminPanel className="mb-4">
+        <div className="flex items-center justify-between gap-3 border-b border-[#f1ece4] px-4 py-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[#0b1020]">Activate on registration</h2>
+            <p className="text-xs text-slate-500">
+              These modules turn on automatically for new merchant accounts. Everything else stays off until the merchant activates it.
+            </p>
+          </div>
+          {!editingRegistration ? (
+            <button
+              type="button"
+              onClick={() => {
+                closePlanForm()
+                closeFeatureEdit()
+                setEditingBilling(false)
+                setEditingTrial(false)
+                setEditingRegistration(true)
+                setError('')
+              }}
+              className="h-9 rounded-full bg-[#0b1020] px-4 text-xs font-semibold text-[#e8c872]"
+            >
+              Edit registration modules
+            </button>
+          ) : null}
+        </div>
+        <form onSubmit={saveRegistrationModules} className="px-4 py-4">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {features.map((feature) => {
+              const checked = registrationKeys.includes(feature.key)
+              const locked = requiredRegistrationKeys.includes(feature.key)
+              return (
+                <label
+                  key={feature.key}
+                  className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+                    checked ? 'border-[#e8c872] bg-[#fff9ea]' : 'border-[#efe8dc] bg-white'
+                  } ${editingRegistration && !locked ? 'cursor-pointer' : ''}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={checked}
+                    disabled={!editingRegistration || locked}
+                    onChange={() => toggleRegistrationKey(feature.key)}
+                  />
+                  <span>
+                    <span className="block font-semibold text-[#0b1020]">{feature.name}</span>
+                    <span className="block text-xs text-slate-500">{feature.description}</span>
+                    {locked ? (
+                      <span className="mt-1 inline-block text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                        Always required
+                      </span>
+                    ) : null}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+          {editingRegistration ? (
+            <div className="mt-4 flex gap-2">
+              <button
+                type="submit"
+                disabled={savingRegistration || registrationKeys.length === 0}
+                className="h-9 rounded-full bg-[#0b1020] px-3 text-xs font-semibold text-[#e8c872] disabled:opacity-50"
+              >
+                {savingRegistration ? 'Saving…' : 'Save registration modules'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRegistrationKeys(registrationSaved)
+                  setEditingRegistration(false)
+                }}
+                className="h-9 rounded-full px-3 text-xs font-semibold text-slate-600 ring-1 ring-[#e8e4dc]"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-slate-500">
+              Currently activating on signup:{' '}
+              {features
+                .filter((feature) => registrationSaved.includes(feature.key))
+                .map((feature) => feature.name)
+                .join(', ') || '—'}
+            </p>
+          )}
+        </form>
+      </AdminPanel>
+
+      <AdminPanel className="mb-4">
         <div className="border-b border-[#f1ece4] px-4 py-3">
           <h2 className="text-sm font-semibold text-[#0b1020]">Module prices</h2>
           <p className="text-xs text-slate-500">Charged when a merchant turns the module on. Removed from future invoices when they turn it off.</p>
@@ -529,6 +665,7 @@ function AdminSubscriptionsPage() {
               <tr>
                 <TableHead>Module</TableHead>
                 <TableHead>What it covers</TableHead>
+                <TableHead>On registration</TableHead>
                 <TableHead>Price / month</TableHead>
                 <TableHead />
               </tr>
@@ -540,6 +677,9 @@ function AdminSubscriptionsPage() {
                     <>
                       <TableCell className="font-semibold text-[#0b1020]">{feature.name}</TableCell>
                       <TableCell className="text-slate-500">{feature.description}</TableCell>
+                      <TableCell className="text-xs text-slate-500">
+                        {feature.includedOnRegistration ? 'Yes' : 'No'}
+                      </TableCell>
                       <TableCell>
                         <input
                           required
@@ -567,6 +707,17 @@ function AdminSubscriptionsPage() {
                     <>
                       <TableCell className="font-semibold text-[#0b1020]">{feature.name}</TableCell>
                       <TableCell className="text-slate-500">{feature.description}</TableCell>
+                      <TableCell>
+                        {feature.includedOnRegistration ? (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                            Yes
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                            Optional
+                          </span>
+                        )}
+                      </TableCell>
                       <TableCell>{formatMoney(feature.monthlyPrice, feature.currency)}</TableCell>
                       <TableCell>
                         <button
