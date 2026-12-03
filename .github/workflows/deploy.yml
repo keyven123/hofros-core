@@ -1,0 +1,76 @@
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button for manual redeploys
+
+# Never run two deploys of this app at once; a newer push waits for the current one.
+concurrency:
+  group: deploy-hofros-core
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Build, so a broken commit never reaches the server.
+      # The real values live in .env.production on the server; these only make the check build realistic.
+      - run: npm run build
+        env:
+          VITE_APP_TITLE: Hofros
+          VITE_API_BASE_URL: https://hofros-api.bhenti.com/api/v1
+          VITE_FRONTEND_URL: https://hofros.bhenti.com
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # Fails with a clear message when DEPLOY_KNOWN_HOSTS doesn't cover the server in DEPLOY_TARGET
+      # (otherwise ssh only says "Host key verification failed"). Prints fingerprints, never the secrets.
+      - name: Check the server's host key
+        env:
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+        run: |
+          host="${DEPLOY_TARGET#*@}"
+          host="${host%%:*}"
+          if [[ -z "$host" ]]; then echo "::error::DEPLOY_TARGET is empty."; exit 1; fi
+          echo "Keys saved in DEPLOY_KNOWN_HOSTS:"
+          ssh-keygen -lf ~/.ssh/known_hosts || echo "  (none readable: the secret is empty or malformed)"
+          echo "Keys the server offers right now:"
+          ssh-keyscan -T 10 "$host" 2>/dev/null | ssh-keygen -lf - || echo "  (no answer from the server on port 22)"
+          if ssh-keygen -F "$host" -f ~/.ssh/known_hosts >/dev/null; then
+            echo "OK: DEPLOY_KNOWN_HOSTS has an entry for the host in DEPLOY_TARGET."
+          else
+            echo "::error::DEPLOY_KNOWN_HOSTS has no entry for the host in DEPLOY_TARGET. Re-create it with: ssh-keyscan <that host>"
+            exit 1
+          fi
+
+      - name: Deploy on the server
+        env:
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }} # e.g. deploy@179.197.242.232
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}     # /srv/hofros/hofros-core
+        run: ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_TARGET" "bash '$DEPLOY_PATH/scripts/deploy.sh'"
