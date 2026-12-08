@@ -15,6 +15,9 @@ function TicketocConnectPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [testResult, setTestResult] = useState(null)
+  const [catalog, setCatalog] = useState({ hofrosRooms: [], ticketocRooms: [] })
+  const [selections, setSelections] = useState({})
+  const [roomsLoading, setRoomsLoading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -33,9 +36,32 @@ function TicketocConnectPage() {
     }
   }, [])
 
+  const loadRooms = useCallback(async () => {
+    setRoomsLoading(true)
+    try {
+      const data = await apiFetch('/v1/booking-portals/ticketoc/rooms')
+      const hofrosRooms = Array.isArray(data?.hofrosRooms) ? data.hofrosRooms : []
+      const ticketocRooms = Array.isArray(data?.ticketocRooms) ? data.ticketocRooms : []
+      const next = {}
+      ticketocRooms.forEach((room) => {
+        if (room?.hofrosUnitId && room?.unitUuid) next[room.hofrosUnitId] = room.unitUuid
+      })
+      setCatalog({ hofrosRooms, ticketocRooms })
+      setSelections(next)
+    } catch (requestError) {
+      setError(requestError?.message || 'Could not load rooms to map.')
+    } finally {
+      setRoomsLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (settings?.isConnected) void loadRooms()
+  }, [settings?.isConnected, loadRooms])
 
   async function testConnection() {
     setBusy('test')
@@ -70,8 +96,7 @@ function TicketocConnectPage() {
         }),
       })
       setSettings(data?.settings ?? null)
-      setNotice(data?.message || 'Ticketoc connected.')
-      setTimeout(() => navigate('/bookingportals'), 700)
+      setNotice(data?.message || 'Ticketoc connected. Map your rooms below.')
     } catch (requestError) {
       setError(requestError?.message || 'Could not connect Ticketoc.')
     } finally {
@@ -90,8 +115,41 @@ function TicketocConnectPage() {
       setNotice(data?.message || 'Ticketoc disconnected.')
       setTestResult(null)
       setForm({ merchantId: '' })
+      setCatalog({ hofrosRooms: [], ticketocRooms: [] })
+      setSelections({})
     } catch (requestError) {
       setError(requestError?.message || 'Could not disconnect Ticketoc.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function saveMapping() {
+    setBusy('map')
+    setError('')
+    setNotice('')
+    try {
+      const mappings = catalog.hofrosRooms.map((room) => ({
+        hofros_unit_id: room.id,
+        hofros_property_id: room.propertyId,
+        stay_unit_uuid: selections[room.id] || null,
+      }))
+      const data = await apiFetch('/v1/booking-portals/ticketoc/room-mappings', {
+        method: 'PUT',
+        body: JSON.stringify({ mappings }),
+      })
+      if (data?.settings) setSettings(data.settings)
+      const hofrosRooms = Array.isArray(data?.hofrosRooms) ? data.hofrosRooms : catalog.hofrosRooms
+      const ticketocRooms = Array.isArray(data?.ticketocRooms) ? data.ticketocRooms : catalog.ticketocRooms
+      const next = {}
+      ticketocRooms.forEach((room) => {
+        if (room?.hofrosUnitId && room?.unitUuid) next[room.hofrosUnitId] = room.unitUuid
+      })
+      setCatalog({ hofrosRooms, ticketocRooms })
+      setSelections(next)
+      setNotice(data?.message || 'Room mapping saved.')
+    } catch (requestError) {
+      setError(requestError?.message || 'Could not save the room mapping.')
     } finally {
       setBusy('')
     }
@@ -120,8 +178,8 @@ function TicketocConnectPage() {
             <div>
               <h1 className="text-2xl font-black text-[#0f3f73]">Ticketoc integration</h1>
               <p className="mt-1 text-sm text-slate-600">
-                Enter your Ticketoc merchant ID (organization UUID). Hofros sends this account&apos;s rooms and
-                accommodations to that organization on Ticketoc Stay.
+                Enter your Ticketoc merchant ID (organization UUID). Create rooms in Hofros and stays in
+                Ticketoc, then map them here. Connecting does not create Ticketoc rooms.
               </p>
               <p className="mt-2 text-xs font-semibold text-slate-500">
                 {connected ? (
@@ -165,7 +223,7 @@ function TicketocConnectPage() {
                   <p className="text-lg font-black leading-none text-[#0f3f73]">
                     {connected ? settings?.listingCount ?? 0 : '—'}
                   </p>
-                  <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Rooms</p>
+                  <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Mapped</p>
                 </div>
                 <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-center">
                   <p className="text-sm font-bold leading-none text-[#0f3f73]">
@@ -196,7 +254,7 @@ function TicketocConnectPage() {
                   <p className="font-semibold">Test passed</p>
                   <p className="mt-1 text-xs">
                     Organization: {testResult.organizationName || testResult.organizationUuid || testResult.merchantId || '—'}
-                    {typeof testResult.listingCount === 'number' ? ` · ${testResult.listingCount} rooms ready to capture` : ''}
+                    {typeof testResult.listingCount === 'number' ? ` · ${testResult.listingCount} Hofros rooms ready to map` : ''}
                   </p>
                 </div>
               ) : null}
@@ -212,11 +270,75 @@ function TicketocConnectPage() {
                     {settings?.organizationName || '—'}
                   </p>
                   <p className="mt-1">
-                    <span className="font-semibold">Rooms:</span> {settings?.listingCount ?? 0}
+                    <span className="font-semibold">Mapped:</span> {settings?.listingCount ?? 0}
                     {settings?.lastSync ? ` · Last sync ${new Date(settings.lastSync).toLocaleString()}` : ''}
                   </p>
                   {settings?.lastError ? (
                     <p className="mt-1 text-rose-700">Last error: {settings.lastError}</p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {connected ? (
+                <div className="rounded-xl border border-slate-200 bg-white">
+                  <div className="border-b border-slate-100 px-3 py-3">
+                    <p className="text-sm font-bold text-slate-900">Room mapping</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Each Hofros room stays in Hofros. Pick the Ticketoc Stay room the merchant created for it.
+                    </p>
+                  </div>
+                  {roomsLoading ? (
+                    <p className="px-3 py-4 text-sm text-slate-500">Loading rooms…</p>
+                  ) : catalog.hofrosRooms.length === 0 ? (
+                    <p className="px-3 py-4 text-sm text-slate-500">
+                      This Hofros account has no rooms yet. Create them here first. They are not added to Ticketoc automatically.
+                    </p>
+                  ) : catalog.ticketocRooms.length === 0 ? (
+                    <p className="px-3 py-4 text-sm text-slate-500">
+                      Ticketoc has no stay rooms for this merchant yet. Create the stay and its rooms in Ticketoc, then map them here.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {catalog.hofrosRooms.map((room) => {
+                        const selected = selections[room.id] || ''
+                        return (
+                          <div key={room.id} className="grid gap-2 px-3 py-3 sm:grid-cols-[1fr_1fr] sm:items-center">
+                            <div>
+                              <p className="text-sm font-semibold text-slate-900">{room.name}</p>
+                              <p className="text-xs text-slate-500">{room.propertyName || 'Hofros room'}</p>
+                            </div>
+                            <select
+                              value={selected}
+                              onChange={(event) => setSelections((current) => ({ ...current, [room.id]: event.target.value }))}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-200"
+                            >
+                              <option value="">Not mapped</option>
+                              {catalog.ticketocRooms.map((ticketocRoom) => {
+                                const takenBy = Object.entries(selections).find(([, unitUuid]) => unitUuid === ticketocRoom.unitUuid)?.[0]
+                                const taken = Boolean(takenBy && takenBy !== room.id)
+                                return (
+                                  <option key={ticketocRoom.unitUuid} value={ticketocRoom.unitUuid} disabled={taken}>
+                                    {ticketocRoom.stayName} · {ticketocRoom.unitName}
+                                  </option>
+                                )
+                              })}
+                            </select>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {catalog.hofrosRooms.length > 0 && catalog.ticketocRooms.length > 0 ? (
+                    <div className="flex justify-end border-t border-slate-100 px-3 py-3">
+                      <button
+                        type="button"
+                        disabled={Boolean(busy)}
+                        onClick={saveMapping}
+                        className="rounded-xl bg-[#0f3f73] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0c325c] disabled:opacity-60"
+                      >
+                        {busy === 'map' ? 'Saving…' : 'Save mapping'}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               ) : null}
