@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiFetch } from '../utils/api'
 
 const emptyForm = {
-  email: '',
-  password: '',
+  merchantId: '',
 }
 
 function TicketocConnectPage() {
@@ -12,7 +11,6 @@ function TicketocConnectPage() {
   const [loading, setLoading] = useState(true)
   const [settings, setSettings] = useState(null)
   const [form, setForm] = useState(emptyForm)
-  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -26,8 +24,7 @@ function TicketocConnectPage() {
       const next = data?.settings ?? null
       setSettings(next)
       setForm({
-        email: next?.email || '',
-        password: '',
+        merchantId: next?.merchantId || next?.organizationUuid || '',
       })
     } catch (requestError) {
       setError(requestError?.message || 'Could not load Ticketoc settings.')
@@ -49,12 +46,11 @@ function TicketocConnectPage() {
       const data = await apiFetch('/v1/booking-portals/ticketoc/test', {
         method: 'POST',
         body: JSON.stringify({
-          email: form.email.trim(),
-          password: form.password,
+          merchant_id: form.merchantId.trim(),
         }),
       })
       setTestResult(data?.result ?? null)
-      setNotice(data?.message || 'Ticketoc credentials are valid.')
+      setNotice(data?.message || 'Ticketoc merchant ID is valid.')
     } catch (requestError) {
       setError(requestError?.message || 'Connection test failed.')
     } finally {
@@ -70,13 +66,11 @@ function TicketocConnectPage() {
       const data = await apiFetch('/v1/booking-portals/ticketoc/connect', {
         method: 'POST',
         body: JSON.stringify({
-          email: form.email.trim(),
-          password: form.password,
+          merchant_id: form.merchantId.trim(),
         }),
       })
       setSettings(data?.settings ?? null)
       setNotice(data?.message || 'Ticketoc connected.')
-      setForm((prev) => ({ ...prev, password: '' }))
       setTimeout(() => navigate('/bookingportals'), 700)
     } catch (requestError) {
       setError(requestError?.message || 'Could not connect Ticketoc.')
@@ -95,7 +89,7 @@ function TicketocConnectPage() {
       setSettings(data?.settings ?? null)
       setNotice(data?.message || 'Ticketoc disconnected.')
       setTestResult(null)
-      setForm({ email: '', password: '' })
+      setForm({ merchantId: '' })
     } catch (requestError) {
       setError(requestError?.message || 'Could not disconnect Ticketoc.')
     } finally {
@@ -105,7 +99,7 @@ function TicketocConnectPage() {
 
   const connected = Boolean(settings?.isConnected)
   const apiConfigured = settings?.apiConfigured !== false
-  const canSubmit = apiConfigured && form.email.trim() && form.password
+  const canSubmit = apiConfigured && form.merchantId.trim().length >= 32
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
@@ -126,7 +120,8 @@ function TicketocConnectPage() {
             <div>
               <h1 className="text-2xl font-black text-[#0f3f73]">Ticketoc integration</h1>
               <p className="mt-1 text-sm text-slate-600">
-                Sign in with your Ticketoc merchant email and password. Hofros sends this account&apos;s rooms and accommodations to that organization.
+                Enter your Ticketoc merchant ID (organization UUID). Hofros sends this account&apos;s rooms and
+                accommodations to that organization on Ticketoc Stay.
               </p>
               <p className="mt-2 text-xs font-semibold text-slate-500">
                 {connected ? (
@@ -181,42 +176,26 @@ function TicketocConnectPage() {
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-slate-800">Merchant email</span>
+                <span className="mb-1 block text-sm font-semibold text-slate-800">Merchant ID</span>
                 <input
-                  type="email"
-                  value={form.email}
-                  onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
-                  placeholder={settings?.emailMasked || 'merchant@example.com'}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-200"
+                  type="text"
+                  value={form.merchantId}
+                  onChange={(event) => setForm({ merchantId: event.target.value })}
+                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm outline-none focus:ring-2 focus:ring-blue-200"
                 />
-              </label>
-
-              <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-slate-800">
-                  Password{settings?.hasPassword ? ' (enter again to reconnect)' : ''}
+                <span className="mt-1 block text-xs text-slate-500">
+                  This is the Ticketoc organization UUID for the merchant account.
                 </span>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={form.password}
-                    onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 pr-16 text-sm outline-none focus:ring-2 focus:ring-blue-200"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((value) => !value)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-blue-600"
-                  >
-                    {showPassword ? 'Hide' : 'Show'}
-                  </button>
-                </div>
               </label>
 
               {testResult ? (
                 <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-950">
                   <p className="font-semibold">Test passed</p>
                   <p className="mt-1 text-xs">
-                    Organization: {testResult.organizationName || testResult.organizationUuid || '—'}
+                    Organization: {testResult.organizationName || testResult.organizationUuid || testResult.merchantId || '—'}
                     {typeof testResult.listingCount === 'number' ? ` · ${testResult.listingCount} rooms ready to capture` : ''}
                   </p>
                 </div>
@@ -225,8 +204,12 @@ function TicketocConnectPage() {
               {connected ? (
                 <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
                   <p>
+                    <span className="font-semibold">Merchant ID:</span>{' '}
+                    <span className="font-mono text-xs">{settings?.merchantId || settings?.organizationUuid || '—'}</span>
+                  </p>
+                  <p className="mt-1">
                     <span className="font-semibold">Org:</span>{' '}
-                    {settings?.organizationName || settings?.organizationUuid || '—'}
+                    {settings?.organizationName || '—'}
                   </p>
                   <p className="mt-1">
                     <span className="font-semibold">Rooms:</span> {settings?.listingCount ?? 0}

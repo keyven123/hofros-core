@@ -11,7 +11,7 @@ const STAY_STATUS = {
 }
 
 const PORTAL_HINTS = {
-  ticketoc: 'Merchants connect with Ticketoc email/password against this API base URL. Stay uses the partner key below.',
+  ticketoc: 'Merchants connect with their Ticketoc merchant ID (organization UUID) against this API base URL. Stay uses the partner key below.',
   booking_com: 'Merchants enter Hotel ID + Connectivity client ID/secret. This is the Booking.com API base URL.',
   airbnb: 'Merchants connect with Airbnb User ID only, then map captured listings. This is the Airbnb API base URL.',
   agoda: 'Merchants enter Hotel ID, Site ID, and API key. This is the Agoda YCS / partner API base URL.',
