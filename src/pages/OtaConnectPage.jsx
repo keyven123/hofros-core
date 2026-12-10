@@ -9,6 +9,8 @@ const PORTAL_LOGOS = {
   tripadvisor: '/portal-logos/trip-com.png?v=2',
 }
 
+const EMPTY_FIELDS = []
+
 const PORTAL_BANNER = {
   booking_com: '#003B95',
   airbnb: '#FF5A5F',
@@ -28,7 +30,7 @@ function OtaConnectPage() {
   const [notice, setNotice] = useState('')
   const [testResult, setTestResult] = useState(null)
 
-  const fields = settings?.fields || []
+  const fields = settings?.fields ?? EMPTY_FIELDS
   const apiConfigured = settings?.apiConfigured !== false
   const connected = Boolean(settings?.isConnected)
   const logoSrc = PORTAL_LOGOS[portalKey]

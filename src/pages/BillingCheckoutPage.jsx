@@ -107,7 +107,7 @@ function BillingCheckoutPage() {
         </div>
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 text-sm">
           <div className="flex items-center justify-between">
-            <span className="text-slate-600">Rooms subtotal</span>
+            <span className="text-slate-600">Units subtotal</span>
             <span className="font-semibold text-slate-800">{invoice ? money(rooms, invoice.currency) : '—'}</span>
           </div>
           <div className="flex items-center justify-between">

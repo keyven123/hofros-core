@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AdminHeading, AdminPanel, AdminSearch, StatCard, TableCell, TableHead, matchesQuery, statusClass } from '../../components/admin/adminUi'
+import { matchesQuery, statusClass } from '../../components/admin/adminFormat'
+import { AdminHeading, AdminPanel, AdminSearch, StatCard, TableCell, TableHead } from '../../components/admin/adminUi'
 import { adminFetch } from '../../utils/adminApi'
 
 const KINDS = [

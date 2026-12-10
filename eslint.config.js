@@ -24,6 +24,9 @@ export default defineConfig([
     },
     rules: {
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // Pages load data and reset forms inside effects. That setState is the
+      // fetch callback, not derived state, so this rule is not applied.
+      'react-hooks/set-state-in-effect': 'off',
     },
   },
 ])

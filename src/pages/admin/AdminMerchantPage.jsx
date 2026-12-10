@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { AdminHeading, AdminPanel, Avatar, StatCard, StatusPill, TableCell, TableHead, formatMoney } from '../../components/admin/adminUi'
+import { formatMoney } from '../../components/admin/adminFormat'
+import { AdminHeading, AdminPanel, Avatar, StatCard, StatusPill, TableCell, TableHead } from '../../components/admin/adminUi'
 import { adminFetch } from '../../utils/adminApi'
 
 function formatDate(value) {

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiFetch, unwrapJsonResourceData } from '../utils/api'
 import { normalizeBookingFromApi, normalizeCalendarResponse } from '../utils/apiNormalize'
 import { stayRangesOverlap } from '../utils/stayRange'
-import { formatMoney, sourceLabel, statusLabel } from './bookingsCommon'
+import { formatMoney, sourceLabel, statusLabel } from './bookingFormat'
 
 const VISIBLE_DAYS = 21
 
@@ -99,14 +99,6 @@ function eachDayYmd(fromYmd, toYmdExclusive) {
   return out
 }
 
-function startOfWeekMonday(d) {
-  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
-  const dow = x.getDay()
-  const delta = dow === 0 ? -6 : 1 - dow
-  x.setDate(x.getDate() + delta)
-  return x
-}
-
 function bookingBarColor(status) {
   if (status === 'checked_out') {
     return 'bg-slate-500 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
@@ -174,6 +166,101 @@ function accommodationKeyForUnit(u) {
   const propertyName = typeof u?.propertyName === 'string' ? u.propertyName.trim() : ''
   const fallback = 'Unassigned accommodation'
   return u?.propertyId != null ? `p:${u.propertyId}` : `n:${propertyName || fallback}`
+}
+
+function expandUnitsForCalendar(units) {
+  const rows = []
+  for (const unit of units) {
+    const names = Array.isArray(unit?.unitNames)
+      ? unit.unitNames.map((name) => String(name).trim()).filter(Boolean)
+      : []
+    if (names.length === 0) {
+      rows.push({ ...unit, rowId: unit.uuid })
+      continue
+    }
+    for (const name of names) {
+      rows.push({
+        ...unit,
+        rowId: `${unit.uuid}:${name}`,
+        unitName: name,
+        roomName: unit.name,
+        name,
+        bookings: (unit.bookings || []).filter((booking) => {
+          const label = String(booking?.unitName || '').trim()
+          return label === name || (label === '' && name === names[0])
+        }),
+      })
+    }
+  }
+  return rows
+}
+
+function CalendarLegendTip() {
+  const items = [
+    { swatch: 'rounded-full bg-sky-600', label: 'Number on a date — accepted requests checking in that day' },
+    { swatch: 'bg-amber-100 ring-1 ring-amber-300/70', label: 'Available for an accepted assignment' },
+    { swatch: 'bg-sky-600', label: 'Assigned booking' },
+    { swatch: 'bg-violet-600', label: 'Checked in' },
+    { swatch: 'bg-slate-500', label: 'Checked out' },
+    { swatch: 'bg-amber-500', label: 'Accepted, not assigned to this unit yet' },
+    { swatch: 'bg-sky-600', dot: true, label: 'Rose dot — unpaid balance' },
+    { swatch: 'bg-rose-700', label: 'Blocked dates' },
+  ]
+  return (
+    <div className="group relative">
+      <button
+        type="button"
+        aria-label="Calendar legend"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-black italic text-[#0f3f73] shadow-sm hover:bg-slate-50"
+      >
+        i
+      </button>
+      <div className="invisible absolute right-0 top-[calc(100%+8px)] z-40 w-72 rounded-xl border border-slate-200 bg-white p-3 opacity-0 shadow-lg transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+        <p className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-500">Legend</p>
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <li key={item.label} className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+              <span className="relative inline-flex h-3 w-3 shrink-0 items-center justify-center">
+                <span className={`h-3 w-3 rounded-sm ${item.swatch}`} />
+                {item.dot ? (
+                  <span className="absolute -right-0.5 top-0 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-white" />
+                ) : null}
+              </span>
+              <span>{item.label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+function displayRoomTitle(value) {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  return text
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+function groupUnitsByRoom(units) {
+  const map = new Map()
+  for (const unit of units) {
+    const propertyName = typeof unit?.propertyName === 'string' ? unit.propertyName.trim() : ''
+    const roomName = String(unit?.roomName || unit?.name || 'Room').trim()
+    const key = String(unit?.uuid || roomName)
+    if (!map.has(key)) {
+      const propertyLabel = displayRoomTitle(propertyName)
+      const roomLabel = displayRoomTitle(roomName)
+      map.set(key, {
+        key,
+        label: propertyLabel ? `${propertyLabel} - ${roomLabel}` : roomLabel,
+        rows: [],
+      })
+    }
+    map.get(key).rows.push(unit)
+  }
+  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label))
 }
 
 function groupUnitsByAccommodation(units) {
@@ -466,10 +553,8 @@ function CalendarBookingDetailPopover({
   unassigning,
 }) {
   const [tab, setTab] = useState('reservation')
-  const [notesDraft, setNotesDraft] = useState('')
   const [notesItems, setNotesItems] = useState([])
   const [noteInput, setNoteInput] = useState('')
-  const [notesDirty, setNotesDirty] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
   const [moveUnitId, setMoveUnitId] = useState('')
   const [moveCheckIn, setMoveCheckIn] = useState('')
@@ -483,10 +568,8 @@ function CalendarBookingDetailPopover({
 
   useEffect(() => {
     const current = typeof detail?.notes === 'string' ? detail.notes : ''
-    setNotesDraft(current)
     setNotesItems(notesStringToList(current))
     setNoteInput('')
-    setNotesDirty(false)
   }, [detail?.uuid, detail?.notes, open])
 
   useEffect(() => {
@@ -601,8 +684,6 @@ function CalendarBookingDetailPopover({
       await onSaveNotes(value)
       setNotesItems(nextItems)
       setNoteInput('')
-      setNotesDraft(value)
-      setNotesDirty(false)
     } catch {
       // Parent already exposes API error in fetchError area.
     }
@@ -613,7 +694,6 @@ function CalendarBookingDetailPopover({
     if (!text) return
     setNotesItems((prev) => [...prev, text])
     setNoteInput('')
-    setNotesDirty(true)
   }
 
   function handleMoveContinue() {
@@ -889,7 +969,6 @@ function CalendarBookingDetailPopover({
                                   type="button"
                                   onClick={() => {
                                     setNotesItems((prev) => prev.filter((_, i) => i !== idx))
-                                    setNotesDirty(true)
                                   }}
                                   className="rounded px-1 py-0.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
                                   aria-label="Remove note"
@@ -1189,7 +1268,7 @@ function CalendarPage() {
       })),
     [units],
   )
-  const grouped = useMemo(() => groupUnitsByAccommodation(units), [units])
+  const grouped = useMemo(() => groupUnitsByRoom(expandUnitsForCalendar(units)), [units])
   const acceptedBookings = useMemo(() => {
     const raw = Array.isArray(acceptedQueueRaw) ? acceptedQueueRaw : []
     const rows = raw
@@ -1219,7 +1298,17 @@ function CalendarPage() {
     })
   }, [grouped])
 
+  const [assignOpen, setAssignOpen] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
+
+  useEffect(() => {
+    if (!assignOpen) return undefined
+    function onKey(e) {
+      if (e.key === 'Escape') setAssignOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [assignOpen])
   const [modalMode, setModalMode] = useState('create')
   const [modalInitial, setModalInitial] = useState(null)
   const [modalSaving, setModalSaving] = useState(false)
@@ -1317,7 +1406,8 @@ function CalendarPage() {
       bookingId: dragBooking.bookingId,
       guestName: dragBooking.guestName,
       unitId: unit.uuid,
-      unitName: unit.name,
+      unitName: unit.roomName ? `${unit.roomName} · ${unit.name}` : unit.name,
+      physicalUnitName: unit.unitName || null,
       checkIn: targetCheckIn,
       checkOut: targetCheckOut,
     })
@@ -1335,6 +1425,7 @@ function CalendarPage() {
         method: 'PATCH',
         body: JSON.stringify({
           unitId: String(dragDropCandidate.unitId),
+          unitName: dragDropCandidate.physicalUnitName || null,
           checkIn: dragDropCandidate.checkIn,
           checkOut: dragDropCandidate.checkOut,
         }),
@@ -1705,7 +1796,7 @@ function CalendarPage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col gap-4 p-4">
+    <div className="flex h-full max-h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-hidden p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-black tracking-tight text-[#0f3f73]">Availability calendar</h1>
@@ -1713,17 +1804,31 @@ function CalendarPage() {
             Only accepted bookings appear in Assignments. Pending bookings are excluded until they are accepted.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          disabled={flatUnits.length === 0}
-          className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          + Block dates
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAssignOpen(true)}
+            className="relative inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-[#0f3f73] shadow-sm transition hover:bg-slate-50"
+          >
+            Assignment
+            {acceptedBookings.length > 0 ? (
+              <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-black leading-none text-white">
+                {acceptedBookings.length}
+              </span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            onClick={openCreate}
+            disabled={flatUnits.length === 0}
+            className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            + Block dates
+          </button>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+      <div className="relative z-30 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
         <button
           type="button"
           onClick={() => shiftWeeks(-1)}
@@ -1748,146 +1853,18 @@ function CalendarPage() {
         <span className="ml-auto text-xs font-semibold tabular-nums text-slate-500">
           {fromYmd} → {addDaysYmd(toYmdExclusive, -1)}
         </span>
+        <CalendarLegendTip />
       </div>
 
-      <div className="min-h-0 flex-1 grid grid-cols-1 gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm xl:flex xl:flex-col">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">
-            <div>
-              <p className="text-sm font-black text-[#0f3f73]">Assignments</p>
-              <p className="text-[11px] text-slate-500">
-                Accepted: {acceptedBookings.length}
-                {acceptedSearch.trim() ? ` · Showing ${filteredAcceptedBookings.length}` : ''}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleAutoAssignAll()}
-              disabled={assigning || acceptedBookings.length === 0}
-              className="rounded-lg bg-[#22c7b8] px-2.5 py-1.5 text-xs font-black text-white shadow-sm hover:opacity-95 disabled:opacity-50"
-            >
-              {assigning ? 'Assigning…' : 'Auto assign all'}
-            </button>
-          </div>
-          <div className="border-b border-slate-100 p-3">
-            <input
-              type="text"
-              value={acceptedSearch}
-              onChange={(e) => setAcceptedSearch(e.target.value)}
-              placeholder="Search accepted bookings…"
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none placeholder:text-slate-400 focus:border-slate-300 focus:ring-2 focus:ring-slate-200"
-            />
-          </div>
-          <div className="space-y-2 border-b border-slate-100 p-3 max-h-[46vh] overflow-y-auto xl:max-h-none xl:min-h-0 xl:flex-1">
-            {filteredAcceptedBookings.length === 0 ? (
-              <p className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-5 text-sm text-slate-500">No accepted bookings.</p>
-            ) : (
-              filteredAcceptedBookings.map((b) => {
-                const active = String(selectedAccepted?.uuid) === String(b.uuid)
-                return (
-                  <button
-                    key={b.uuid}
-                    type="button"
-                    onClick={() => setSelectedAcceptedId(b.uuid)}
-                    className={`w-full rounded-lg border px-2.5 py-2 text-left transition ${
-                      active ? 'border-sky-400 bg-sky-50' : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
-                  >
-                    <p className="text-sm font-bold text-slate-900">{b.guestName}</p>
-                    <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      {b.propertyName || 'Accommodation'}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-600">
-                      {ymdLabel(b.checkIn)} → {ymdLabel(b.checkOut)}
-                    </p>
-                  </button>
-                )
-              })
-            )}
-          </div>
-          <div className="p-3">
-            {selectedAccepted ? (
-              <>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Assign selected accepted</p>
-                <p className="mt-1 text-sm font-black text-slate-900">{selectedAccepted.guestName}</p>
-                <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  {selectedAccepted.propertyName || 'Accommodation'}
-                </p>
-                <p className="text-[11px] text-slate-600">
-                  {ymdLabel(selectedAccepted.checkIn)} → {ymdLabel(selectedAccepted.checkOut)}
-                </p>
-                <p className="mt-1 text-[11px] font-semibold text-slate-600">{bookingSpecLabel(selectedAccepted)}</p>
-                <label className="mt-2 block text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                  Unit
-                  <div ref={assignUnitMenuRef} className="relative mt-1">
-                    <button
-                      type="button"
-                      onClick={() => setAssignUnitMenuOpen((v) => !v)}
-                      className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold text-slate-800"
-                    >
-                      <span className="truncate">
-                        {(() => {
-                          const current = assignableUnitsForSelected.find((u) => String(u.uuid) === String(assignUnitId))
-                          return current ? (current.propertyName ? `${current.propertyName} · ` : '') + current.name : 'Select unit'
-                        })()}
-                      </span>
-                      <span className="ml-2 text-slate-500" aria-hidden>
-                        ▾
-                      </span>
-                    </button>
-                    {assignUnitMenuOpen ? (
-                      <div className="absolute bottom-full left-0 right-0 z-20 mb-1 max-h-48 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-                        {assignableUnitsForSelected.map((u) => (
-                          <button
-                            key={u.uuid}
-                            type="button"
-                            onClick={() => {
-                              setAssignUnitId(String(u.uuid))
-                              setAssignUnitMenuOpen(false)
-                            }}
-                            className={`block w-full px-2.5 py-2 text-left text-sm font-semibold ${
-                              String(assignUnitId) === String(u.uuid)
-                                ? 'bg-[#2b5aed] text-white'
-                                : 'text-slate-800 hover:bg-slate-50'
-                            }`}
-                          >
-                            {(u.propertyName ? `${u.propertyName} · ` : '') + u.name}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                </label>
-                {assignableUnitsForSelected.length === 0 ? (
-                  <p className="mt-2 text-xs font-medium text-rose-700">
-                    No available unit matches this booking spec and stay range.
-                  </p>
-                ) : null}
-                {assignError ? <p className="mt-2 text-xs font-medium text-rose-700">{assignError}</p> : null}
-                {assignNotice ? <p className="mt-2 text-xs font-medium text-emerald-700">{assignNotice}</p> : null}
-                <button
-                  type="button"
-                  onClick={() => void handleAssignSelected()}
-                  disabled={assigning || !assignUnitId || assignableUnitsForSelected.length === 0}
-                  className="mt-3 w-full rounded-lg bg-[#2b5aed] px-3 py-2 text-sm font-black text-white shadow-sm hover:opacity-95 disabled:opacity-50"
-                >
-                  Assign
-                </button>
-              </>
-            ) : (
-              <p className="text-sm text-slate-500">Select an accepted booking to assign.</p>
-            )}
-          </div>
-        </aside>
-
-        <div className="min-h-0 flex flex-col gap-4">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex h-full min-h-0 flex-col">
           {error ? (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">{error}</div>
           ) : null}
 
           <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex h-full min-h-[420px] flex-col overflow-auto">
-          <div className="sticky top-0 z-20 flex min-w-0 border-b border-slate-200 bg-[#f8fafc]">
+            <div className="flex h-full min-h-0 flex-col overflow-hidden">
+          <div className="sticky top-0 z-20 flex min-w-0 shrink-0 border-b border-slate-200 bg-[#f8fafc]">
             <div className="sticky left-0 z-30 w-[220px] shrink-0 border-r border-slate-200 bg-[#f8fafc] px-3 py-2 text-[11px] font-black uppercase tracking-wide text-slate-500">
               Units
             </div>
@@ -1920,6 +1897,7 @@ function CalendarPage() {
             </div>
           </div>
 
+          <div className="flex min-h-0 flex-1 flex-col overflow-auto">
           {loading ? (
             <div className="flex flex-1 items-center justify-center text-sm font-medium text-slate-500">Loading calendar…</div>
           ) : units.length === 0 ? (
@@ -1931,7 +1909,7 @@ function CalendarPage() {
             grouped.map((group) => {
               const isExpanded = expandedAccommodationKeys.has(group.key)
               return (
-              <div key={group.key} className="min-w-0">
+              <div key={group.key} className="min-w-0 shrink-0">
                 <button
                   type="button"
                   onClick={() =>
@@ -1945,23 +1923,31 @@ function CalendarPage() {
                       return next
                     })
                   }
-                  className="sticky left-0 z-10 flex w-full items-center justify-between border-b border-slate-100 bg-slate-100 px-3 py-1.5 text-left text-xs font-black uppercase tracking-wide text-slate-600 hover:bg-slate-200/70"
+                  className="flex w-full shrink-0 border-b border-slate-200 bg-[#eef3fb] text-left hover:bg-[#e6eef9]"
                   aria-expanded={isExpanded}
                 >
-                  <span>{group.label}</span>
-                  <span className="text-sm leading-none">{isExpanded ? '▾' : '▸'}</span>
+                  <span className="sticky left-0 z-10 flex h-8 w-[220px] shrink-0 items-center gap-2 border-r border-slate-200 bg-[#eef3fb] px-2.5">
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-[#0f3f73]">{group.label}</span>
+                    <span className="shrink-0 text-[10px] font-semibold text-slate-500">
+                      {group.rows.length} {group.rows.length === 1 ? 'unit' : 'units'}
+                    </span>
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-slate-200 bg-white text-[10px] text-slate-500">
+                      {isExpanded ? '▾' : '▸'}
+                    </span>
+                  </span>
+                  <span className="min-w-0 flex-1" aria-hidden />
                 </button>
                 {isExpanded
                   ? group.rows.map((unit) => {
                   return (
-                    <div key={unit.uuid} className="flex min-w-0 border-b border-slate-100">
-                      <div className="sticky left-0 z-10 w-[220px] shrink-0 border-r border-slate-200 bg-white px-3 py-1.5">
-                        <p className="text-sm font-bold text-slate-900">{unit.name}</p>
-                        <p className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-snug text-slate-500">
+                    <div key={unit.rowId || unit.uuid} className="flex h-8 min-w-0 border-b border-slate-100">
+                      <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-2 border-r border-slate-200 bg-white px-2.5">
+                        <p className="shrink-0 pl-3 text-[13px] font-semibold text-slate-900">{unit.unitName || unit.name}</p>
+                        <p className="min-w-0 truncate text-[10px] font-medium text-slate-400" title={unitSpecsSubtitle(unit)}>
                           {unitSpecsSubtitle(unit)}
                         </p>
                       </div>
-                      <div className="relative min-h-[40px] min-w-0 flex-1 overflow-hidden bg-white">
+                      <div className="relative h-8 min-w-0 flex-1 overflow-hidden bg-white">
                         <div
                           className="pointer-events-none absolute inset-0 grid h-full w-full min-w-0"
                           style={timelineGridStyle}
@@ -1976,7 +1962,7 @@ function CalendarPage() {
                             />
                           ))}
                         </div>
-                        <div className="relative min-h-[40px] w-full min-w-0">
+                        <div className="relative h-full w-full min-w-0">
                           {dragBooking ? (
                             <div className="absolute inset-0 z-[3] grid" style={timelineGridStyle}>
                               {dayHeaders.map((ymd) => {
@@ -1985,7 +1971,7 @@ function CalendarPage() {
                                 const canDrop = canPlaceBookingOnUnit(unit, dragBooking.bookingId, dropCheckIn, dropCheckOut)
                                 return (
                                   <div
-                                    key={`drop-${unit.uuid}-${ymd}`}
+                                    key={`drop-${unit.rowId || unit.uuid}-${ymd}`}
                                     className={`border-r last:border-r-0 ${
                                       canDrop ? 'bg-emerald-100/35' : 'bg-rose-100/35'
                                     }`}
@@ -2024,14 +2010,14 @@ function CalendarPage() {
                             return (
                               <div
                                 key={`b-${b.uuid}`}
-                                className="absolute top-[7px] z-[4] max-w-full"
+                                className="absolute top-1/2 z-[4] max-w-full -translate-y-1/2"
                                 style={barPositionStyle(startIdx, span)}
                               >
                                 <button
                                   type="button"
                                   title={`${b.guestName} · ${b.reference}${balanceTitle}`}
                                   draggable={!dragMoving}
-                                  className={`relative flex h-[26px] w-full max-w-full items-center overflow-hidden px-2 text-left text-[11px] font-semibold leading-tight tracking-tight ${bookingBarColor(b.status)}`}
+                                  className={`relative flex h-[18px] w-full max-w-full items-center overflow-hidden px-1.5 text-left text-[10px] font-semibold leading-none tracking-tight ${bookingBarColor(b.status)}`}
                                   style={{ clipPath }}
                                   onDragStart={(e) => {
                                     const nights = Math.max(
@@ -2119,7 +2105,7 @@ function CalendarPage() {
                                     unit.uuid,
                                   )
                                 }
-                                className="absolute top-[7px] z-[5] flex h-[26px] max-w-full items-center overflow-hidden bg-rose-700 px-2 text-left text-[11px] font-semibold leading-tight tracking-tight text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-rose-800"
+                                className="absolute top-1/2 z-[5] flex h-[18px] max-w-full -translate-y-1/2 items-center overflow-hidden bg-rose-700 px-1.5 text-left text-[10px] font-semibold leading-none tracking-tight text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-rose-800"
                                 style={{ ...barPositionStyle(startIdxB, spanB), clipPath: clipPathB }}
                               >
                                 <span className="truncate">{k.label}</span>
@@ -2135,44 +2121,163 @@ function CalendarPage() {
               </div>
             )})
           )}
+          </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <span className="inline-flex min-w-[1.1rem] items-center justify-center rounded-full bg-sky-600 px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
-                2
-              </span>{' '}
-              Accepted requests (check-in date)
-            </span>
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <span className="h-3 w-3 rounded-sm bg-amber-100 ring-1 ring-amber-300/70" /> Available for accepted assign
-            </span>
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <span className="h-3 w-3 rounded-sm bg-sky-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]" /> Assigned booking
-            </span>
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <span className="h-3 w-3 rounded-sm bg-violet-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]" /> Checked in
-            </span>
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <span className="h-3 w-3 rounded-sm bg-slate-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]" /> Checked out
-            </span>
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <span className="h-3 w-3 rounded-sm bg-amber-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]" /> Accepted · not assigned to this unit yet
-            </span>
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <span className="relative inline-flex h-3 w-3 items-center justify-center">
-                <span className="h-3 w-3 rounded-sm bg-sky-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]" />
-                <span className="absolute -right-0.5 top-0 h-1.5 w-1.5 rounded-full bg-rose-500 ring-[1px] ring-white" />
-              </span>{' '}
-              Rose dot — unpaid balance (total − recorded payments)
-            </span>
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <span className="h-3 w-3 rounded-sm bg-rose-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]" /> Blocked (portal + manual guard)
-            </span>
-          </div>
         </div>
       </div>
+
+      {assignOpen ? (
+        <div
+          className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-900/45 p-0 sm:items-center sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Assignments"
+          onMouseDown={(ev) => {
+            if (ev.target === ev.currentTarget) setAssignOpen(false)
+          }}
+        >
+          <div className="flex max-h-[min(760px,92vh)] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-4">
+              <div className="mr-auto">
+                <h2 className="text-lg font-black text-[#0f3f73]">Assignments</h2>
+                <p className="text-[11px] text-slate-500">
+                  Accepted: {acceptedBookings.length}
+                  {acceptedSearch.trim() ? ` · Showing ${filteredAcceptedBookings.length}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleAutoAssignAll()}
+                disabled={assigning || acceptedBookings.length === 0}
+                className="rounded-lg bg-[#22c7b8] px-2.5 py-1.5 text-xs font-black text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+              >
+                {assigning ? 'Assigning…' : 'Auto assign all'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAssignOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-lg font-bold text-slate-500 hover:bg-slate-50"
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <div className="border-b border-slate-100 px-5 py-3">
+              <input
+                type="text"
+                value={acceptedSearch}
+                onChange={(e) => setAcceptedSearch(e.target.value)}
+                placeholder="Search accepted bookings…"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none placeholder:text-slate-400 focus:border-slate-300 focus:ring-2 focus:ring-slate-200"
+              />
+            </div>
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_300px]">
+              <div className="max-h-[50vh] space-y-2 overflow-y-auto p-4 lg:max-h-[min(520px,60vh)]">
+                {filteredAcceptedBookings.length === 0 ? (
+                  <p className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-5 text-sm text-slate-500">No accepted bookings.</p>
+                ) : (
+                  filteredAcceptedBookings.map((b) => {
+                    const active = String(selectedAccepted?.uuid) === String(b.uuid)
+                    return (
+                      <button
+                        key={b.uuid}
+                        type="button"
+                        onClick={() => setSelectedAcceptedId(b.uuid)}
+                        className={`w-full rounded-lg border px-3 py-2 text-left transition ${
+                          active ? 'border-sky-400 bg-sky-50' : 'border-slate-200 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <p className="text-sm font-bold text-slate-900">{b.guestName}</p>
+                        <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          {b.propertyName || 'Accommodation'}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">
+                          {ymdLabel(b.checkIn)} → {ymdLabel(b.checkOut)}
+                        </p>
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+              <div className="border-t border-slate-100 p-4 lg:border-l lg:border-t-0">
+                {selectedAccepted ? (
+                  <>
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Assign selected accepted</p>
+                    <p className="mt-1 text-sm font-black text-slate-900">{selectedAccepted.guestName}</p>
+                    <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {selectedAccepted.propertyName || 'Accommodation'}
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      {ymdLabel(selectedAccepted.checkIn)} → {ymdLabel(selectedAccepted.checkOut)}
+                    </p>
+                    <p className="mt-1 text-[11px] font-semibold text-slate-600">{bookingSpecLabel(selectedAccepted)}</p>
+                    <label className="mt-2 block text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                      Unit
+                      <div ref={assignUnitMenuRef} className="relative mt-1">
+                        <button
+                          type="button"
+                          onClick={() => setAssignUnitMenuOpen((v) => !v)}
+                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold text-slate-800"
+                        >
+                          <span className="truncate">
+                            {(() => {
+                              const current = assignableUnitsForSelected.find((u) => String(u.uuid) === String(assignUnitId))
+                              return current ? (current.propertyName ? `${current.propertyName} · ` : '') + current.name : 'Select unit'
+                            })()}
+                          </span>
+                          <span className="ml-2 text-slate-500" aria-hidden>
+                            ▾
+                          </span>
+                        </button>
+                        {assignUnitMenuOpen ? (
+                          <div className="absolute top-full left-0 right-0 z-20 mt-1 max-h-48 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                            {assignableUnitsForSelected.map((u) => (
+                              <button
+                                key={u.uuid}
+                                type="button"
+                                onClick={() => {
+                                  setAssignUnitId(String(u.uuid))
+                                  setAssignUnitMenuOpen(false)
+                                }}
+                                className={`block w-full px-2.5 py-2 text-left text-sm font-semibold ${
+                                  String(assignUnitId) === String(u.uuid)
+                                    ? 'bg-[#2b5aed] text-white'
+                                    : 'text-slate-800 hover:bg-slate-50'
+                                }`}
+                              >
+                                {(u.propertyName ? `${u.propertyName} · ` : '') + u.name}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </label>
+                    {assignableUnitsForSelected.length === 0 ? (
+                      <p className="mt-2 text-xs font-medium text-rose-700">
+                        No available unit matches this booking spec and stay range.
+                      </p>
+                    ) : null}
+                    {assignError ? <p className="mt-2 text-xs font-medium text-rose-700">{assignError}</p> : null}
+                    {assignNotice ? <p className="mt-2 text-xs font-medium text-emerald-700">{assignNotice}</p> : null}
+                    <button
+                      type="button"
+                      onClick={() => void handleAssignSelected()}
+                      disabled={assigning || !assignUnitId || assignableUnitsForSelected.length === 0}
+                      className="mt-3 w-full rounded-lg bg-[#2b5aed] px-3 py-2 text-sm font-black text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+                    >
+                      Assign
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-500">Select an accepted booking to assign.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <BlockModal
         open={modalOpen}

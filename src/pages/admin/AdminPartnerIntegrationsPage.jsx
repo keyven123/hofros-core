@@ -23,6 +23,7 @@ function AdminPartnerIntegrationsPage() {
   const [draft, setDraft] = useState({})
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [cancellingKey, setCancellingKey] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -128,6 +129,28 @@ function AdminPartnerIntegrationsPage() {
       }
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function cancelIntegration(row) {
+    const confirmed = window.confirm(
+      `Cancel the ${row.name} integration? Merchants will no longer be able to use it until it is set up again.`,
+    )
+    if (!confirmed) return
+
+    setCancellingKey(row.portalKey)
+    setError('')
+    setNotice('')
+    try {
+      const data = await adminFetch(`/v1/admin/partner-portals/${row.portalKey}/cancel`, {
+        method: 'POST',
+      })
+      hydrate(Array.isArray(data.integrations) ? data.integrations : [])
+      setNotice(data?.message || `${row.name} integration cancelled.`)
+    } catch (requestError) {
+      setError(requestError?.message || `Could not cancel the ${row.name} integration.`)
+    } finally {
+      setCancellingKey('')
     }
   }
 
@@ -281,7 +304,7 @@ function AdminPartnerIntegrationsPage() {
 
                     <button
                       type="button"
-                      disabled={busy || (!values.stayPartnerKey.trim() && !row.stayPartnerKeySet) || !values.apiBaseUrl.trim()}
+                      disabled={busy || cancellingKey !== '' || (!values.stayPartnerKey.trim() && !row.stayPartnerKeySet) || !values.apiBaseUrl.trim()}
                       onClick={connectStay}
                       className="mt-4 rounded-full bg-[#0b1020] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1a2238] disabled:opacity-60"
                     >
@@ -289,6 +312,17 @@ function AdminPartnerIntegrationsPage() {
                     </button>
                   </div>
                 ) : null}
+
+                <div className="mt-4 flex justify-end border-t border-[#e8e4dc] pt-4">
+                  <button
+                    type="button"
+                    disabled={busy || cancellingKey !== ''}
+                    onClick={() => cancelIntegration(row)}
+                    className="rounded-full border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-60"
+                  >
+                    {cancellingKey === row.portalKey ? 'Cancelling…' : 'Cancel Integration'}
+                  </button>
+                </div>
               </AdminPanel>
             )
           })}

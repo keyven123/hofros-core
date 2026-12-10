@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { apiFetch } from '../../utils/api'
 import { isModuleEnabled } from '../../utils/merchantModules'
 
-export const MERCHANT_NAV = [
+const MERCHANT_NAV = [
   { label: 'Home', to: '/dashboard', icon: 'home', end: true, featureKey: 'dashboard' },
   { label: 'Calendar', to: '/calendar', icon: 'calendar', featureKey: 'calendar' },
   { label: 'Bookings', to: '/bookings', icon: 'bookings', featureKey: 'bookings' },

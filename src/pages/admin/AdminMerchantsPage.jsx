@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AdminHeading, AdminPanel, AdminSearch, Avatar, StatCard, TableCell, TableHead, matchesQuery } from '../../components/admin/adminUi'
+import { matchesQuery } from '../../components/admin/adminFormat'
+import { AdminHeading, AdminPanel, AdminSearch, Avatar, StatCard, TableCell, TableHead } from '../../components/admin/adminUi'
 import { adminFetch } from '../../utils/adminApi'
 
 function AdminMerchantsPage() {

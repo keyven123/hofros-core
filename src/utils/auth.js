@@ -11,7 +11,7 @@ function readMerchantSession() {
   try {
     const stored = window.localStorage.getItem(MERCHANT_SESSION_KEY)
     return stored ? JSON.parse(stored) : null
-  } catch (error) {
+  } catch {
     return null
   }
 }
@@ -25,7 +25,7 @@ function readMerchantAccounts() {
     const stored = window.localStorage.getItem(MERCHANT_ACCOUNTS_KEY)
     const parsed = stored ? JSON.parse(stored) : []
     return Array.isArray(parsed) ? parsed : []
-  } catch (error) {
+  } catch {
     return []
   }
 }
@@ -71,7 +71,7 @@ function readAdminSession() {
   try {
     const stored = window.localStorage.getItem(ADMIN_SESSION_KEY)
     return stored ? JSON.parse(stored) : null
-  } catch (error) {
+  } catch {
     return null
   }
 }
@@ -120,7 +120,7 @@ function readMarketingSession() {
   try {
     const stored = window.localStorage.getItem(MARKETING_SESSION_KEY)
     return stored ? JSON.parse(stored) : null
-  } catch (error) {
+  } catch {
     return null
   }
 }

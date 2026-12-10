@@ -18,6 +18,7 @@ import AdminSettingsPage from '../pages/admin/AdminSettingsPage'
 import AdminPartnerIntegrationsPage from '../pages/admin/AdminPartnerIntegrationsPage'
 import AdminLayout from '../layouts/AdminLayout'
 import ConfigurationPage from '../pages/ConfigurationPage'
+import RoomUnitsPage from '../pages/RoomUnitsPage'
 import BookingsPage from '../pages/BookingsPage'
 import BookingDetailPage from '../pages/BookingDetailPage'
 import AnalyticsPage from '../pages/AnalyticsPage'
@@ -191,6 +192,7 @@ function AppRoutes() {
         <Route path="/ota-connect/airbnb/accommodations" element={<AirbnbAccommodationsPage />} />
         <Route path="/ota-connect/:portalKey" element={<OtaConnectPage />} />
         <Route path="/configuration" element={<ConfigurationPage />} />
+        <Route path="/configuration/units/:unitId" element={<RoomUnitsPage />} />
         <Route path="/payment-gateways" element={<PaymentGatewaysPage />} />
         <Route path="/billing" element={<BillingPage />} />
         <Route path="/billing/checkout" element={<BillingCheckoutPage />} />

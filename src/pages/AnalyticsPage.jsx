@@ -99,7 +99,6 @@ export default function AnalyticsPage() {
     return years
   }, [currentYear])
 
-  /* eslint-disable react-hooks/set-state-in-effect -- loading state tracks async fetch for selected year */
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -125,8 +124,6 @@ export default function AnalyticsPage() {
       cancelled = true
     }
   }, [year])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
   function openExport() {
     setExportYear(year)
     setExportGranularity('monthly')

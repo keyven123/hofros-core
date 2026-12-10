@@ -14,7 +14,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { AdminHeading, AdminPanel, StatCard, StatusPill, formatMoney } from '../components/admin/adminUi'
+import { formatMoney } from '../components/admin/adminFormat'
+import { AdminHeading, AdminPanel, StatCard, StatusPill } from '../components/admin/adminUi'
 import { adminFetch } from '../utils/adminApi'
 
 const STATUS_COLOR = {

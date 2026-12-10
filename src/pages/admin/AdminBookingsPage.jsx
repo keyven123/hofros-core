@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AdminHeading, AdminPanel, AdminSearch, StatCard, StatusPill, TableCell, TableHead, formatMoney, matchesQuery, statusLabel } from '../../components/admin/adminUi'
+import { formatMoney, matchesQuery, statusLabel } from '../../components/admin/adminFormat'
+import { AdminHeading, AdminPanel, AdminSearch, StatCard, StatusPill, TableCell, TableHead } from '../../components/admin/adminUi'
 import { adminFetch } from '../../utils/adminApi'
 
 function AdminBookingsPage() {

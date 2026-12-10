@@ -44,7 +44,7 @@ function TicketocConnectPage() {
       const ticketocRooms = Array.isArray(data?.ticketocRooms) ? data.ticketocRooms : []
       const next = {}
       ticketocRooms.forEach((room) => {
-        if (room?.hofrosUnitId && room?.unitUuid) next[room.hofrosUnitId] = room.unitUuid
+        if (room?.hofrosUnitId && room?.unitUuid) next[String(room.hofrosUnitId).toLowerCase()] = room.unitUuid
       })
       setCatalog({ hofrosRooms, ticketocRooms })
       setSelections(next)
@@ -132,7 +132,7 @@ function TicketocConnectPage() {
       const mappings = catalog.hofrosRooms.map((room) => ({
         hofros_unit_id: room.id,
         hofros_property_id: room.propertyId,
-        stay_unit_uuid: selections[room.id] || null,
+        stay_unit_uuid: selections[String(room.id || '').toLowerCase()] || null,
       }))
       const data = await apiFetch('/v1/booking-portals/ticketoc/room-mappings', {
         method: 'PUT',
@@ -143,7 +143,7 @@ function TicketocConnectPage() {
       const ticketocRooms = Array.isArray(data?.ticketocRooms) ? data.ticketocRooms : catalog.ticketocRooms
       const next = {}
       ticketocRooms.forEach((room) => {
-        if (room?.hofrosUnitId && room?.unitUuid) next[room.hofrosUnitId] = room.unitUuid
+        if (room?.hofrosUnitId && room?.unitUuid) next[String(room.hofrosUnitId).toLowerCase()] = room.unitUuid
       })
       setCatalog({ hofrosRooms, ticketocRooms })
       setSelections(next)
@@ -300,7 +300,8 @@ function TicketocConnectPage() {
                   ) : (
                     <div className="divide-y divide-slate-100">
                       {catalog.hofrosRooms.map((room) => {
-                        const selected = selections[room.id] || ''
+                        const roomKey = String(room.id || '').toLowerCase()
+                        const selected = selections[roomKey] || ''
                         return (
                           <div key={room.id} className="grid gap-2 px-3 py-3 sm:grid-cols-[1fr_1fr] sm:items-center">
                             <div>
@@ -309,13 +310,13 @@ function TicketocConnectPage() {
                             </div>
                             <select
                               value={selected}
-                              onChange={(event) => setSelections((current) => ({ ...current, [room.id]: event.target.value }))}
+                              onChange={(event) => setSelections((current) => ({ ...current, [roomKey]: event.target.value }))}
                               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-200"
                             >
                               <option value="">Not mapped</option>
                               {catalog.ticketocRooms.map((ticketocRoom) => {
                                 const takenBy = Object.entries(selections).find(([, unitUuid]) => unitUuid === ticketocRoom.unitUuid)?.[0]
-                                const taken = Boolean(takenBy && takenBy !== room.id)
+                                const taken = Boolean(takenBy && takenBy !== roomKey)
                                 return (
                                   <option key={ticketocRoom.unitUuid} value={ticketocRoom.unitUuid} disabled={taken}>
                                     {ticketocRoom.stayName} · {ticketocRoom.unitName}

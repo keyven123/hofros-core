@@ -40,7 +40,7 @@ function PromotionFormModal({ open, mode, types, row, saving, error, onClose, on
     if (!open) return
     const initialType = typeOptions.find((item) => item.id === (row?.promotionType || typeOptions[0].id)) || typeOptions[0]
     setForm(emptyForm(initialType, mode === 'edit' ? row : null))
-  }, [open, row, mode])
+  }, [open, row, mode, typeOptions])
 
   const selectedType = useMemo(
     () => typeOptions.find((item) => item.id === form.promotionType) || typeOptions[0],

@@ -11,7 +11,7 @@ import {
 } from 'recharts'
 import FreeTrialBanner from '../components/billing/FreeTrialBanner'
 import { apiFetch } from '../utils/api'
-import { formatMoney } from './bookingsCommon'
+import { formatMoney } from './bookingFormat'
 
 function todayYmd() {
   const d = new Date()
@@ -298,7 +298,7 @@ export default function DashboardHomePage() {
   const pendingNewBookingsCount = useMemo(() => {
     const rows = Array.isArray(data.reservations?.newToday?.rows) ? data.reservations.newToday.rows : []
     return rows.filter((r) => r.status === 'Pending').length
-  }, [data.reservations?.newToday?.rows])
+  }, [data.reservations])
 
   /** Notification uses pending count only; KPI card still shows all new bookings today (pending + accepted + assigned). */
   const newBookingBannerToken = `${data.date}:pending:${pendingNewBookingsCount}`
@@ -352,7 +352,7 @@ export default function DashboardHomePage() {
       label: `${d.weekdayShort} ${d.dayOfMonth}`,
       chartValue: outlookMode === 'bookedBlocked' ? d.bookedBlockedPct : d.availabilityPct,
     }))
-  }, [data.outlook?.days, outlookMode])
+  }, [data.outlook, outlookMode])
 
   const sales = data.todayActivity?.sales ?? emptyDashboard.todayActivity.sales
   const currency = data.currency || 'PHP'
@@ -465,7 +465,7 @@ export default function DashboardHomePage() {
             </span>
             <span>
               <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                {billing.trial?.active ? 'After trial' : 'Rooms'}
+                {billing.trial?.active ? 'After trial' : 'Units'}
               </span>
               <span className="text-sm font-semibold text-slate-800">
                 {formatMoney(
@@ -479,11 +479,8 @@ export default function DashboardHomePage() {
                 {billing.trial?.active ? 'Days left' : 'Modules'}
               </span>
               {billing.trial?.active ? (
-                <span className="inline-flex items-baseline gap-1">
-                  <span className="text-xl font-black tabular-nums text-amber-700">{billing.trial.daysRemaining}</span>
-                  <span className="text-xs font-bold uppercase tracking-wide text-amber-700/80">
-                    day{billing.trial.daysRemaining === 1 ? '' : 's'}
-                  </span>
+                <span className="text-sm font-semibold text-slate-800">
+                  {billing.trial.daysRemaining} day{billing.trial.daysRemaining === 1 ? '' : 's'}
                 </span>
               ) : (
                 <span className="text-sm font-semibold text-slate-800">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AdminHeading, AdminPanel, AdminSearch, Avatar, TableCell, TableHead, formatMoney, matchesQuery } from '../../components/admin/adminUi'
+import { formatMoney, matchesQuery } from '../../components/admin/adminFormat'
+import { AdminHeading, AdminPanel, AdminSearch, Avatar, TableCell, TableHead } from '../../components/admin/adminUi'
 import { adminFetch } from '../../utils/adminApi'
 
 const EMPTY_BASELINE = {
@@ -8,7 +9,7 @@ const EMPTY_BASELINE = {
 }
 
 function maximumLabel(maxRooms) {
-  return maxRooms == null ? 'No room cap' : `${maxRooms} ${maxRooms === 1 ? 'room' : 'rooms'}`
+  return maxRooms == null ? 'No unit cap' : `${maxRooms} ${maxRooms === 1 ? 'unit' : 'units'}`
 }
 
 function highestCharge(plan) {
@@ -291,7 +292,7 @@ function AdminSubscriptionsPage() {
             type="number"
             min="1"
             placeholder="No cap"
-            aria-label="Maximum rooms"
+            aria-label="Maximum units"
             value={planForm.maxRooms}
             onChange={(event) => setPlanForm((current) => ({ ...current, maxRooms: event.target.value }))}
             className={fieldClass}
@@ -303,7 +304,7 @@ function AdminSubscriptionsPage() {
             type="number"
             min="0"
             step="1"
-            aria-label="Amount per room"
+            aria-label="Amount per unit"
             value={planForm.pricePerRoom}
             onChange={(event) => setPlanForm((current) => ({ ...current, pricePerRoom: event.target.value }))}
             className={fieldClass}
@@ -329,7 +330,7 @@ function AdminSubscriptionsPage() {
       <AdminHeading
         kicker="Overview"
         title="Subscriptions"
-        description="A merchant pays the amount per room for the baseline that covers how many rooms they have, plus the price of each module they turn on."
+        description="A merchant pays the amount per unit for the baseline that covers how many units they have, plus the price of each module they turn on."
       >
         <AdminSearch value={query} onChange={setQuery} placeholder="Search merchants" />
       </AdminHeading>
@@ -512,8 +513,8 @@ function AdminSubscriptionsPage() {
       <AdminPanel className="mb-4">
         <div className="flex items-center justify-between gap-3 border-b border-[#f1ece4] px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold text-[#0b1020]">Room baselines</h2>
-            <p className="text-xs text-slate-500">Maximum rooms, the amount per room, and the highest monthly charge.</p>
+            <h2 className="text-sm font-semibold text-[#0b1020]">Unit baselines</h2>
+            <p className="text-xs text-slate-500">Maximum units, the amount per unit, and the highest monthly charge.</p>
           </div>
           <button
             type="button"
@@ -527,8 +528,8 @@ function AdminSubscriptionsPage() {
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-[#f1ece4]">
               <tr>
-                <TableHead>Maximum rooms</TableHead>
-                <TableHead>Amount per room</TableHead>
+                <TableHead>Maximum units</TableHead>
+                <TableHead>Amount per unit</TableHead>
                 <TableHead>Highest charge</TableHead>
                 <TableHead />
               </tr>
@@ -562,7 +563,7 @@ function AdminSubscriptionsPage() {
             </tbody>
           </table>
         </form>
-        {!loading && baselines.length === 0 && !creating ? <p className="px-4 py-8 text-sm text-slate-500">No room baselines yet.</p> : null}
+        {!loading && baselines.length === 0 && !creating ? <p className="px-4 py-8 text-sm text-slate-500">No unit baselines yet.</p> : null}
       </AdminPanel>
 
       <AdminPanel className="mb-4">

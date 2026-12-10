@@ -310,8 +310,10 @@ function DirectPortalBookPage() {
     setFormError(null)
   }, [checkIn, checkOut, unitCount, promoCode])
 
+  const calendarUnitId = unit?.uuid ?? unit?.id ?? null
+
   useEffect(() => {
-    if (!merchantSlug || !unit) {
+    if (!merchantSlug || calendarUnitId == null) {
       setUnitCalendarRow(null)
       return
     }
@@ -319,14 +321,14 @@ function DirectPortalBookPage() {
     const slug = merchantSlug ?? ''
     const from = toYmdLocal(new Date())
     const to = addDaysToYmd(from, 400)
-    const qs = new URLSearchParams({ from, to, unitId: String(unit.uuid ?? unit.id) })
+    const qs = new URLSearchParams({ from, to, unitId: String(calendarUnitId) })
 
     async function run() {
       try {
         const data = await apiFetch(`/v1/public/direct-portals/${encodeURIComponent(slug)}/calendar?${qs.toString()}`)
         if (cancelled) return
         const rows = Array.isArray(data?.units) ? data.units : []
-        const row = rows.find((r) => String(r.uuid ?? r.id) === String(unit.uuid ?? unit.id)) ?? rows[0] ?? null
+        const row = rows.find((r) => String(r.uuid ?? r.id) === String(calendarUnitId)) ?? rows[0] ?? null
         setUnitCalendarRow(row)
       } catch {
         if (!cancelled) {
@@ -339,7 +341,7 @@ function DirectPortalBookPage() {
     return () => {
       cancelled = true
     }
-  }, [merchantSlug, unit?.uuid])
+  }, [merchantSlug, calendarUnitId])
 
   const datesUnavailable = useMemo(() => {
     if (!unitCalendarRow || !checkIn || !checkOut || checkOut <= checkIn) return false

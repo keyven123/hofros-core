@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AdminPanel, TableCell, TableHead, statusClass } from '../../components/admin/adminUi'
+import { statusClass } from '../../components/admin/adminFormat'
+import { AdminPanel, TableCell, TableHead } from '../../components/admin/adminUi'
 import { marketingFetch } from '../../utils/marketingApi'
 
 const KINDS = [

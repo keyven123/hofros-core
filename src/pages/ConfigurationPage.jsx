@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { apiFetch, resolvePublicStorageUrl } from '../utils/api'
 import { getApiToken, getMerchantSession } from '../utils/auth'
 
@@ -386,7 +386,23 @@ function mapApiUnitToForm(unit, propertiesList) {
     bedrooms: unit.bedrooms ?? 1,
     beds: unit.beds ?? 1,
     status: unit.status ?? 'active',
+    unitNames: Array.isArray(unit.unitNames)
+      ? unit.unitNames.map((name) => String(name).trim()).filter(Boolean)
+      : [],
   }
+}
+
+function roomUnitNames(unit) {
+  return Array.isArray(unit?.unitNames)
+    ? unit.unitNames.map((name) => String(name).trim()).filter(Boolean)
+    : []
+}
+
+function roomTotalUnits(unit) {
+  const named = roomUnitNames(unit)
+  if (named.length > 0) return named.length
+  const total = Number(unit?.totalUnits)
+  return Number.isFinite(total) && total > 0 ? total : 1
 }
 
 /** Build POST body for creating an interval from an API interval row (copy). */
@@ -421,6 +437,8 @@ function ConfigurationPage() {
 
   const [properties, setProperties] = useState([])
   const [units, setUnits] = useState([])
+  const [dragUnitId, setDragUnitId] = useState(null)
+  const [dragOverUnitId, setDragOverUnitId] = useState(null)
   const [notifications, setNotifications] = useState(emptyNotifications)
   const [team, setTeam] = useState([])
 
@@ -443,7 +461,9 @@ function ConfigurationPage() {
     bedrooms: 1,
     beds: 1,
     status: 'active',
+    unitNames: [],
   })
+  const [unitNameDraft, setUnitNameDraft] = useState('')
   const [savingUnitModal, setSavingUnitModal] = useState(false)
   const [pendingUnitImageFiles, setPendingUnitImageFiles] = useState([])
   const [pendingImagePreviewUrls, setPendingImagePreviewUrls] = useState([])
@@ -842,7 +862,19 @@ function ConfigurationPage() {
     setPendingUnitImageFiles([])
     setIsCustomUnitType(false)
     setCustomUnitTypeInput('')
+    setUnitNameDraft('')
     setUnitModal({ open: false, mode: 'create', unit: null })
+  }
+
+  function addUnitName(rawName) {
+    const value = String(rawName ?? unitNameDraft).trim()
+    if (!value) return
+    setUnitForm((previous) => {
+      const names = Array.isArray(previous.unitNames) ? previous.unitNames : []
+      if (names.some((name) => name.toLowerCase() === value.toLowerCase())) return previous
+      return { ...previous, unitNames: [...names, value] }
+    })
+    setUnitNameDraft('')
   }
 
   function openCreateUnit() {
@@ -858,10 +890,12 @@ function ConfigurationPage() {
       bedrooms: 1,
       beds: 1,
       status: 'active',
+      unitNames: [],
     })
     setIsCustomUnitType(false)
     setCustomUnitTypeInput('')
     setPendingUnitImageFiles([])
+    setUnitNameDraft('')
     setUnitModal({ open: true, mode: 'create', unit: null })
   }
 
@@ -875,6 +909,7 @@ function ConfigurationPage() {
     setIsCustomUnitType(Boolean(rawType) && !isKnown)
     setCustomUnitTypeInput(Boolean(rawType) && !isKnown ? rawType : '')
     setPendingUnitImageFiles([])
+    setUnitNameDraft('')
     setUnitModal({ open: true, mode: 'edit', unit })
   }
 
@@ -912,9 +947,15 @@ function ConfigurationPage() {
     const detailsTrim = unitForm.details.trim()
     const descriptionTrim = unitForm.description.trim()
     const imageUrls = Array.isArray(unitForm.images) ? unitForm.images : []
+    const unitNames = Array.isArray(unitForm.unitNames) ? [...unitForm.unitNames] : []
+    const pendingName = unitNameDraft.trim()
+    if (pendingName && !unitNames.some((name) => name.toLowerCase() === pendingName.toLowerCase())) {
+      unitNames.push(pendingName)
+    }
     const payload = {
       propertyId: String(unitForm.propertyId),
       name: unitForm.name.trim(),
+      unitNames,
       details: detailsTrim === '' ? null : detailsTrim,
       description: descriptionTrim === '' ? null : descriptionTrim,
       images: imageUrls,
@@ -1197,6 +1238,36 @@ function ConfigurationPage() {
       ? units
       : units.filter((unit) => String(unit.propertyId) === String(unitsPropertyId))
 
+  async function handleDropUnit(targetId) {
+    const sourceId = dragUnitId
+    setDragUnitId(null)
+    setDragOverUnitId(null)
+    if (!sourceId || sourceId === targetId) return
+
+    const visible = [...filteredUnits]
+    const from = visible.findIndex((unit) => unit.uuid === sourceId)
+    const to = visible.findIndex((unit) => unit.uuid === targetId)
+    if (from < 0 || to < 0) return
+
+    const [moved] = visible.splice(from, 1)
+    visible.splice(to, 0, moved)
+    const byId = new Map(units.map((unit) => [unit.uuid, unit]))
+    const queue = visible.map((unit) => unit.uuid)
+    const visibleIds = new Set(queue)
+    const nextAll = units.map((unit) => (visibleIds.has(unit.uuid) ? byId.get(queue.shift()) : unit))
+    setUnits(nextAll)
+
+    try {
+      await apiFetch('/v1/configuration/units/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ unitIds: nextAll.map((unit) => unit.uuid) }),
+      })
+    } catch (requestError) {
+      setError(requestError.message || 'Could not save the room order.')
+      await refreshConfiguration()
+    }
+  }
+
   return (
     <div className="flex min-h-full w-full min-w-0 flex-col p-4">
       <header className="mb-4">
@@ -1380,7 +1451,7 @@ function ConfigurationPage() {
                   </div>
                 )}
 
-                <div className="divide-y divide-slate-100 rounded-lg border border-slate-100">
+                <div className="overflow-x-auto rounded-lg border border-slate-100">
                   {units.length === 0 && (
                     <p className="px-3 py-6 text-sm text-slate-500">
                       No rooms/units yet. Add your first room or unit
@@ -1394,36 +1465,97 @@ function ConfigurationPage() {
                       No rooms/units linked to this accommodation yet.
                     </p>
                   )}
-                  {filteredUnits.map((unit) => (
-                    <div key={unit.uuid} className="flex flex-wrap items-center gap-3 px-3 py-3">
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eff7ff] text-[#2b5aed] ring-1 ring-blue-100">
-                          <TabIcon type="house" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-[#0f3f73]">{unit.name}</p>
-                          <p className="text-xs text-slate-500">
-                            {unit.propertyName ? (
-                              <span className="font-medium text-slate-600">{unit.propertyName}</span>
-                            ) : (
-                              <span className="text-slate-400">No accommodation linked</span>
-                            )}
-                            {' · '}
-                            {(unit.type && String(unit.type).trim()) || 'No type'}
-                            {typeof unit.bedrooms === 'number' ? ` · ${unit.bedrooms} bedroom${unit.bedrooms === 1 ? '' : 's'}` : ''}
-                            {typeof unit.beds === 'number' ? ` · ${unit.beds} bed${unit.beds === 1 ? '' : 's'}` : ''} · Max{' '}
-                            {unit.maxGuests} guests
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-                          unit.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {unit.status === 'active' ? 'Active' : 'Inactive'}
-                      </span>
-                      <div className="flex items-center gap-2">
+                  {filteredUnits.length > 0 && (
+                    <table className="min-w-full text-left text-sm">
+                      <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                        <tr>
+                          <th className="w-10 px-2 py-3" aria-label="Reorder" />
+                          <th className="px-4 py-3">Room</th>
+                          <th className="px-4 py-3">Unit names</th>
+                          <th className="px-4 py-3">Total units</th>
+                          <th className="px-4 py-3">Max guests</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredUnits.map((unit) => {
+                          return (
+                            <tr
+                              key={unit.uuid}
+                              onDragOver={(event) => {
+                                event.preventDefault()
+                                if (dragUnitId && dragUnitId !== unit.uuid) setDragOverUnitId(unit.uuid)
+                              }}
+                              onDrop={(event) => {
+                                event.preventDefault()
+                                void handleDropUnit(unit.uuid)
+                              }}
+                              className={`border-t border-slate-100 ${
+                                dragOverUnitId === unit.uuid ? 'bg-sky-50' : ''
+                              } ${dragUnitId === unit.uuid ? 'opacity-50' : ''}`}
+                            >
+                              <td className="px-2 py-3">
+                                <div
+                                  role="button"
+                                  tabIndex={disableActions ? -1 : 0}
+                                  draggable={!disableActions}
+                                  aria-label={`Drag ${unit.name} to reorder`}
+                                  title="Drag up or down"
+                                  onDragStart={(event) => {
+                                    event.dataTransfer.effectAllowed = 'move'
+                                    event.dataTransfer.setData('text/plain', unit.uuid)
+                                    setDragUnitId(unit.uuid)
+                                  }}
+                                  onDragEnd={() => {
+                                    setDragUnitId(null)
+                                    setDragOverUnitId(null)
+                                  }}
+                                  className="inline-flex h-8 w-8 cursor-grab items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden>
+                                    <circle cx="9" cy="7" r="1.3" />
+                                    <circle cx="15" cy="7" r="1.3" />
+                                    <circle cx="9" cy="12" r="1.3" />
+                                    <circle cx="15" cy="12" r="1.3" />
+                                    <circle cx="9" cy="17" r="1.3" />
+                                    <circle cx="15" cy="17" r="1.3" />
+                                  </svg>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <p className="font-bold text-[#0f3f73]">{unit.name}</p>
+                                <p className="text-xs text-slate-500">
+                                  {unit.propertyName || 'No accommodation'}
+                                  {' · '}
+                                  {(unit.type && String(unit.type).trim()) || 'No type'}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3">
+                                <Link
+                                  to={`/configuration/units/${unit.uuid}`}
+                                  className="text-sm font-bold text-[#2b5aed] hover:underline"
+                                >
+                                  View
+                                </Link>
+                              </td>
+                              <td className="px-4 py-3 font-semibold tabular-nums text-[#0f3f73]">
+                                {roomTotalUnits(unit)}
+                              </td>
+                              <td className="px-4 py-3 tabular-nums text-slate-700">{unit.maxGuests}</td>
+                              <td className="px-4 py-3">
+                                <span
+                                  className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                                    unit.status === 'active'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {unit.status === 'active' ? 'Active' : 'Inactive'}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => openEditUnit(unit)}
@@ -1450,9 +1582,14 @@ function ConfigurationPage() {
                             <path d="M10 11v6M14 11v6" strokeLinecap="round" />
                           </svg>
                         </button>
-                      </div>
-                    </div>
-                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
             )}
@@ -2116,6 +2253,59 @@ function ConfigurationPage() {
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   />
                 </label>
+              </div>
+              <div>
+                <span className="block text-sm font-semibold text-slate-700">Unit names</span>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Add every physical unit in this room. The rooms list counts them as total units.
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    value={unitNameDraft}
+                    onChange={(event) => setUnitNameDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter') return
+                      event.preventDefault()
+                      addUnitName()
+                    }}
+                    placeholder="Unit name, for example 101"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addUnitName()}
+                    className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Add
+                  </button>
+                </div>
+                {Array.isArray(unitForm.unitNames) && unitForm.unitNames.length > 0 ? (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {unitForm.unitNames.map((unitName) => (
+                      <span
+                        key={unitName}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#eff7ff] px-2.5 py-1 text-xs font-semibold text-[#0f3f73]"
+                      >
+                        {unitName}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUnitForm((previous) => ({
+                              ...previous,
+                              unitNames: (previous.unitNames || []).filter((name) => name !== unitName),
+                            }))
+                          }
+                          className="text-slate-500 hover:text-rose-600"
+                          aria-label={`Remove ${unitName}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-400">No unit names yet. This room counts as 1 unit until you add names.</p>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-sm font-semibold text-slate-700">

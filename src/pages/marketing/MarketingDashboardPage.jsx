@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AdminPanel, StatCard, TableCell, TableHead, statusClass } from '../../components/admin/adminUi'
+import { statusClass } from '../../components/admin/adminFormat'
+import { AdminPanel, StatCard, TableCell, TableHead } from '../../components/admin/adminUi'
 import { marketingFetch } from '../../utils/marketingApi'
 
 const STAGE = {

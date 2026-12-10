@@ -3,14 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiFetch, unwrapJsonResourceData } from '../utils/api'
 import { looksLikeUuid, normalizeBookingFromApi } from '../utils/apiNormalize'
 import {
-  DetailRow,
   formatMoney,
   formatYmdToDisplay,
   sourceLabel,
   specDisplay,
   statusBadgeClass,
   statusLabel,
-} from './bookingsCommon'
+} from './bookingFormat'
+import { DetailRow } from './bookingsCommon'
 
 /** @param {string | null | undefined} iso */
 function formatIsoDateTime(iso) {
@@ -248,12 +248,15 @@ function BookingDetailPage() {
     }
   }, [detailTab])
 
+  const rowStatus = row?.status ?? null
+  const hasBookingRow = row != null && bookingUuid != null
+
   useEffect(() => {
-    if (row == null || bookingUuid == null) {
+    if (!hasBookingRow) {
       setAvailableUnits([])
       return
     }
-    if (row.status !== 'pending' && row.status !== 'accepted') {
+    if (rowStatus !== 'pending' && rowStatus !== 'accepted') {
       setAvailableUnits([])
       return
     }
@@ -278,7 +281,7 @@ function BookingDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [bookingUuid, row?.uuid, row?.status])
+  }, [bookingUuid, hasBookingRow, rowStatus])
 
   function beginInfoEdit() {
     if (!row) {

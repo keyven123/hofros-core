@@ -332,9 +332,9 @@ function BillingPage() {
             {rooms ? (
               <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-slate-100 px-4 py-2.5">
                 <span>
-                  <span className="block text-sm font-semibold text-[#0f3f73]">Rooms</span>
+                  <span className="block text-sm font-semibold text-[#0f3f73]">Units</span>
                   <span className="text-xs text-slate-500">
-                    {rooms.quantity} active {rooms.quantity === 1 ? 'room' : 'rooms'} × {money(rooms.unitPrice, invoice.currency)}
+                    {rooms.quantity} active {rooms.quantity === 1 ? 'unit' : 'units'} × {money(rooms.unitPrice, invoice.currency)}
                   </span>
                 </span>
                 <span className="text-sm font-semibold text-slate-800">
@@ -355,7 +355,7 @@ function BillingPage() {
           </div>
           <div className="shrink-0 border-t border-slate-200 bg-[#f8fbff] px-4 py-3">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-sm">
-              <span className="text-slate-600">Rooms subtotal</span>
+              <span className="text-slate-600">Units subtotal</span>
               <span className="font-semibold text-slate-800">
                 {invoice ? money(onTrial ? estimate?.roomsSubtotal ?? 0 : roomsSubtotal, invoice.currency) : '—'}
               </span>
@@ -386,64 +386,39 @@ function BillingPage() {
         </section>
 
         <aside
-          className={`flex shrink-0 flex-col justify-between rounded-xl border p-5 ${
-            onTrial ? 'border-amber-200 bg-gradient-to-b from-[#fff8e8] to-white' : 'border-slate-200 bg-white'
+          className={`flex shrink-0 flex-col justify-between rounded-xl border p-4 ${
+            onTrial ? 'border-slate-200 bg-white' : 'border-slate-200 bg-white'
           }`}
         >
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-              {onTrial ? 'Trial ends' : 'Due date'}
-            </p>
-            <p className="mt-1 text-lg font-black text-[#0f3f73]">
-              {formatDate(onTrial ? invoice?.trial?.endsOn : invoice?.dueOn)}
-            </p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  {onTrial ? 'Trial ends' : 'Due date'}
+                </p>
+                <p className="mt-0.5 truncate text-sm font-bold text-[#0f3f73]">
+                  {formatDate(onTrial ? invoice?.trial?.endsOn : invoice?.dueOn)}
+                </p>
+              </div>
+              {onTrial ? (
+                <p className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">
+                  {invoice.trial.daysRemaining} day{invoice.trial.daysRemaining === 1 ? '' : 's'} left
+                </p>
+              ) : null}
+            </div>
             <button
               type="button"
               onClick={() => selectTab('modules')}
-              className="mt-4 w-full rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-[#0f3f73] hover:bg-blue-100"
+              className="mt-3 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#0f3f73] hover:bg-slate-100"
             >
-              Manage module activation
+              Manage modules
             </button>
-            {onTrial ? (
-              <div className="mt-4 rounded-2xl border border-amber-200 bg-white px-4 py-4">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700">Trial countdown</p>
-                <div className="mt-2 flex items-end gap-2">
-                  <p className="text-5xl font-black leading-none tabular-nums text-[#0d3f71]">
-                    {invoice.trial.daysRemaining}
-                  </p>
-                  <p className="pb-1 text-sm font-bold uppercase tracking-wide text-amber-700">
-                    day{invoice.trial.daysRemaining === 1 ? '' : 's'} left
-                  </p>
-                </div>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-amber-100">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-400"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.max(
-                          4,
-                          Math.round(
-                            ((Math.max(1, Number(invoice.trial.totalDays) || 30) -
-                              Math.max(0, Number(invoice.trial.daysRemaining) || 0)) /
-                              Math.max(1, Number(invoice.trial.totalDays) || 30)) *
-                              100,
-                          ),
-                        ),
-                      )}%`,
-                    }}
-                  />
-                </div>
-                <p className="mt-3 text-xs leading-5 text-slate-500">
-                  No payment is required during the free trial. Activate only the modules you need.
-                </p>
-              </div>
-            ) : (
+            {onTrial ? null : (
               <>
                 <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Breakdown</p>
                 <div className="mt-2 space-y-1.5 text-sm">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-600">Rooms subtotal</span>
+                    <span className="text-slate-600">Units subtotal</span>
                     <span className="font-semibold text-slate-800">{invoice ? money(roomsSubtotal, invoice.currency) : '—'}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
@@ -459,13 +434,7 @@ function BillingPage() {
             )}
           </div>
           {onTrial ? (
-            <button
-              type="button"
-              disabled
-              className="mt-5 h-11 rounded-xl border border-amber-200 bg-white text-sm font-black text-amber-800 disabled:opacity-100"
-            >
-              No payment needed during trial
-            </button>
+            <p className="mt-4 text-xs font-semibold text-slate-500">No payment during the trial.</p>
           ) : (
             <button
               type="button"

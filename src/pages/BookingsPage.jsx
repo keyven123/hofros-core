@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 const BOOKINGS_PER_PAGE = 15
 const SEARCH_DEBOUNCE_MS = 350
@@ -12,7 +12,7 @@ import {
   sourceLabel,
   statusBadgeClass,
   statusLabel,
-} from './bookingsCommon'
+} from './bookingFormat'
 
 /** List row: multi-unit portal batches show room names only after the host marks the group assigned. */
 function bookingsListUnitLabel(row) {
@@ -322,8 +322,13 @@ function BookingsPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const searchParamsRef = useRef(searchParams)
 
   const [searchInput, setSearchInput] = useState(() => searchParams.get('q') ?? '')
+
+  useEffect(() => {
+    searchParamsRef.current = searchParams
+  }, [searchParams])
 
   const [bookings, setBookings] = useState([])
   const [listMeta, setListMeta] = useState(null)
@@ -338,8 +343,7 @@ function BookingsPage() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    setSearchInput(searchParams.get('q') ?? '')
-    // Only when navigation changes (back/forward, sidebar); not when `q` updates from our debounced URL sync.
+    setSearchInput(searchParamsRef.current.get('q') ?? '')
   }, [location.key])
 
   useEffect(() => {
