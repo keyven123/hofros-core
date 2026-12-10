@@ -1269,9 +1269,9 @@ function ConfigurationPage() {
   }
 
   return (
-    <div className="flex min-h-full w-full min-w-0 flex-col p-4">
+    <div className="flex min-h-full w-full min-w-0 flex-col p-3 sm:p-5 lg:p-6">
       <header className="mb-4">
-        <h1 className="text-2xl font-black tracking-tight text-[#0f3f73]">Configuration</h1>
+        <h1 className="text-xl font-black tracking-tight text-[#0f3f73] sm:text-2xl">Configuration</h1>
         <p className="mt-1 text-sm text-slate-500">
           Manage accommodations, rooms/units, alerts, and team access.
         </p>
@@ -1289,7 +1289,7 @@ function ConfigurationPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+      <div className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm [scrollbar-width:thin]">
         {TABS.map((tab) => {
           const isActive = tab.id === activeTab
           return (
@@ -1297,7 +1297,7 @@ function ConfigurationPage() {
               key={tab.id}
               type="button"
               onClick={() => setTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${
                 isActive
                   ? 'bg-white text-[#0f3f73] shadow-sm ring-1 ring-slate-200'
                   : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
@@ -1310,7 +1310,7 @@ function ConfigurationPage() {
         })}
       </div>
 
-      <section className="mt-4 rounded-xl border border-blue-100 bg-white p-4 shadow-sm sm:p-6">
+      <section className="mt-4 min-w-0 overflow-x-auto rounded-xl border border-blue-100 bg-white p-3 shadow-sm sm:p-6">
         {loadingAll ? (
           <p className="text-sm font-semibold text-slate-500">Loading configuration…</p>
         ) : (

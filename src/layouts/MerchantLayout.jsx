@@ -101,6 +101,7 @@ function MerchantLayout() {
   const merchantName = session?.merchantName?.trim() || 'Merchant'
   const merchantInitial = merchantName.charAt(0).toLocaleUpperCase()
   const [isProfileOpen, setIsProfileOpen] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
   const profileMenuRef = useRef(null)
 
   const isBookingsListRoute = location.pathname === '/bookings'
@@ -114,6 +115,10 @@ function MerchantLayout() {
       setDraftSearch('')
     }
   }, [isBookingsSection, location.pathname])
+
+  useEffect(() => {
+    setNavOpen(false)
+  }, [location.pathname])
 
   useEffect(() => {
     function handleOutsideClick(event) {
@@ -136,28 +141,57 @@ function MerchantLayout() {
 
   return (
     <section className="flex h-dvh max-h-dvh min-h-0 flex-col overflow-hidden bg-[#f6f9ff]">
-      <div
-        className={`grid h-full min-h-0 w-full flex-1 grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_minmax(0,1fr)] overflow-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:grid-rows-[3.5rem_minmax(0,1fr)]`}
-      >
-        <Link
-          to="/dashboard"
-          aria-label="Merchant dashboard"
-          onClick={(event) => {
-            if (location.pathname === '/dashboard') {
-              event.preventDefault()
-              navigate('/dashboard', { replace: true, state: { refreshAt: Date.now() } })
-            }
-          }}
-          className={`box-border flex shrink-0 ${TOP_BAR_H} items-center gap-2 border-b ${BORDER} bg-white px-3 lg:col-start-1 lg:row-start-1 lg:border-r`}
-        >
-          <LogoMark size="sm" />
-        </Link>
+      {navOpen ? (
+        <button
+          type="button"
+          aria-label="Close menu"
+          className="fixed inset-0 z-40 bg-[#0f3f73]/40 lg:hidden"
+          onClick={() => setNavOpen(false)}
+        />
+      ) : null}
 
-        <header
-          className={`box-border flex shrink-0 ${TOP_BAR_H} min-w-0 flex-nowrap items-center gap-3 border-b ${BORDER} bg-white px-4 lg:col-start-2 lg:row-start-1`}
+      <div className="flex h-full min-h-0 w-full flex-1">
+        <div
+          className={`fixed inset-y-0 left-0 z-50 flex w-[min(280px,88vw)] flex-col border-r ${BORDER} bg-[#f8f9fa] shadow-[8px_0_30px_rgba(15,23,42,0.12)] transition-transform duration-200 lg:static lg:z-auto lg:w-[240px] lg:shrink-0 lg:translate-x-0 lg:shadow-none ${
+            navOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
         >
+          <Link
+            to="/dashboard"
+            aria-label="Merchant dashboard"
+            onClick={(event) => {
+              setNavOpen(false)
+              if (location.pathname === '/dashboard') {
+                event.preventDefault()
+                navigate('/dashboard', { replace: true, state: { refreshAt: Date.now() } })
+              }
+            }}
+            className={`box-border flex shrink-0 ${TOP_BAR_H} items-center gap-2 border-b ${BORDER} bg-white px-4`}
+          >
+            <LogoMark size="sm" />
+          </Link>
+          <div className="min-h-0 flex-1">
+            <MerchantSideNav />
+          </div>
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header
+          className={`box-border flex shrink-0 ${TOP_BAR_H} min-w-0 items-center gap-2 border-b ${BORDER} bg-white px-3 sm:gap-3 sm:px-4`}
+        >
+          <button
+            type="button"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-[#0f3f73] lg:hidden"
+            aria-label="Open menu"
+            aria-expanded={navOpen}
+            onClick={() => setNavOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+            </svg>
+          </button>
           <p
-            className="min-w-0 max-w-[min(240px,42vw)] shrink-0 truncate text-sm font-semibold uppercase text-[#0f3f73]"
+            className="hidden min-w-0 max-w-[9rem] shrink-0 truncate text-sm font-semibold uppercase text-[#0f3f73] sm:block md:max-w-[14rem]"
             title={merchantName}
           >
             {merchantName}
@@ -207,14 +241,14 @@ function MerchantLayout() {
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <button
               type="button"
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+              className="hidden h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 sm:inline-flex sm:items-center"
             >
               Customize
             </button>
             {gettingStarted?.dismissed && !gettingStarted?.completed ? (
               <Link
                 to="/getting-started"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-gradient-to-r from-[#fff8e8] to-white px-3 text-sm font-semibold text-amber-900 transition hover:border-amber-400 hover:from-[#fff3d6]"
+                className="hidden h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-gradient-to-r from-[#fff8e8] to-white px-3 text-sm font-semibold text-amber-900 transition hover:border-amber-400 hover:from-[#fff3d6] md:inline-flex"
               >
                 <span>Getting started</span>
                 <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-[11px] font-black tabular-nums text-white">
@@ -267,11 +301,7 @@ function MerchantLayout() {
           </div>
         </header>
 
-        <div className="min-h-0 min-w-0 overflow-y-auto overflow-x-hidden lg:col-start-1 lg:row-start-2 lg:self-stretch lg:overflow-hidden">
-          <MerchantSideNav />
-        </div>
-
-        <main className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-y-auto overflow-x-hidden bg-[#f6f9ff] lg:col-start-2 lg:row-start-2">
+        <main className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-y-auto overflow-x-hidden bg-[#f6f9ff]">
           {modulesLoading ? (
             <div className="flex h-full items-center justify-center p-6">
               <p className="text-sm text-slate-500">Checking module access…</p>
@@ -288,6 +318,7 @@ function MerchantLayout() {
             <Outlet />
           )}
         </main>
+        </div>
       </div>
     </section>
   )

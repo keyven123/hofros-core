@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { clearAdminSession, getAdminSession } from '../utils/auth'
 
 const GROUPS = [
@@ -30,7 +31,13 @@ const GROUPS = [
 
 function AdminLayout() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [navOpen, setNavOpen] = useState(false)
   const session = getAdminSession()
+
+  useEffect(() => {
+    setNavOpen(false)
+  }, [location.pathname])
   const today = new Date().toLocaleDateString(undefined, {
     weekday: 'long',
     month: 'long',
@@ -46,7 +53,19 @@ function AdminLayout() {
 
   return (
     <div className="flex h-dvh max-h-dvh min-h-0 w-full overflow-hidden bg-[#f6f3ee] font-sans text-[#0b1020]">
-      <aside className="flex w-[260px] shrink-0 flex-col bg-[#0b1020] text-sm text-white">
+      {navOpen ? (
+        <button
+          type="button"
+          aria-label="Close menu"
+          className="fixed inset-0 z-40 bg-[#0b1020]/50 lg:hidden"
+          onClick={() => setNavOpen(false)}
+        />
+      ) : null}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(280px,88vw)] flex-col bg-[#0b1020] text-sm text-white transition-transform duration-200 lg:static lg:z-auto lg:w-[260px] lg:shrink-0 lg:translate-x-0 ${
+          navOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
         <div className="border-b border-white/10 px-5 py-5">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-[#f3e2b3] to-[#c6a15b] text-sm font-black text-[#1a1408]">
@@ -111,12 +130,25 @@ function AdminLayout() {
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#e8e4dc] bg-[#f6f3ee]/90 px-6 backdrop-blur">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">Platform administration</p>
-          <p className="text-sm text-slate-600">{today}</p>
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#e8e4dc] bg-[#f6f3ee]/90 px-3 backdrop-blur sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e8e4dc] bg-white text-[#0b1020] lg:hidden"
+              aria-label="Open menu"
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen(true)}
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+              </svg>
+            </button>
+            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500 sm:tracking-[0.2em]">Platform administration</p>
+          </div>
+          <p className="hidden shrink-0 text-sm text-slate-600 sm:block">{today}</p>
         </header>
-        <main className="min-h-0 flex-1 overflow-y-auto">
-          <div className="box-border w-full px-5 py-6 sm:px-7 lg:px-8">
+        <main className="min-h-0 flex-1 overflow-auto">
+          <div className="box-border w-full min-w-0 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
             <Outlet />
           </div>
         </main>
